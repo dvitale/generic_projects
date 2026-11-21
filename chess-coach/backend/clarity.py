@@ -4,7 +4,7 @@ material more at the end of the horizon; a solution that wins material must win 
 positions where the wrong moves lose only at engine depth never make a puzzle: they frustrate and teach nothing."""
 import chess
 
-from .engine import evaluator
+from .engine import capped, evaluator, review_loss
 from .insights import material
 from .mistakes import accepted
 
@@ -16,6 +16,8 @@ QUIET = 4  # half-moves a capture sequence may run past the horizon, so the coun
 CANDIDATES = 5  # the solution and the strongest alternatives, in one MultiPV search
 NODES = 150000
 VERSION = 1
+WINNING = 200  # a try keeping at least two pawns is still winning, whatever the engine prefers at depth
+CLOSE = 150  # otherwise it may give up at most a pawn and a half on the engine scale
 
 
 def swing(board, pv, color, plies=PLIES):
@@ -79,6 +81,18 @@ def verdict(board, choices=None, played=None):
         return {**out, 'kind': 'material'}
     # Neither a mate nor a won piece: clear only as the defence against what the wrong move loses.
     return {**out, 'kind': 'defence'} if bad['gain'] <= -LOSS or bad['mate'] is not None else out
+
+
+def stands(board, best, actual):
+    """Whether a try the engine rejects only at depth stands as a solution (puzzle 90-9B: Be3 guards f2 against the
+    knight fork as well as e4 does): within the horizon it loses nothing concrete against the best move, and it keeps
+    a winning position or stays close to the best one. A try that misses a mate or the material the solution wins
+    stays wrong."""
+    if not best['pv'] or not actual['pv'] or actual['mate'] is not None and actual['mate'] < 0:
+        return False
+    if capped(actual) < WINNING and review_loss(best, actual) >= CLOSE:
+        return False
+    return not better(outcome(board, best), outcome(board, actual))
 
 
 def judge(board, played=None):

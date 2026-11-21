@@ -1433,6 +1433,9 @@ def attempt(exercise_id: str, body: AttemptInput):
     with database() as con:
         known = puzzle_history.accepted_before(con, exercise_id, body.move)
     success = known or mistakes.judge(board, move, best, actual)
+    # A try the engine rejects only at depth stands: puzzles are about what shows within three moves.
+    alternative = not success and clarity.stands(board, best, actual)
+    success = success or alternative
     if not success:
         # The refutation is shown and stored: never a lone quiet reply.
         actual = evaluator.extend(board, actual)
@@ -1463,8 +1466,9 @@ def attempt(exercise_id: str, body: AttemptInput):
     return {"success": success, "assisted": assisted, "loss": loss, "best": best if success else None, "actual": actual,
             "insight": insights.public(insights.compare(board.fen(), body.move, best, actual)),
             "dueAt": due, "version": body.version + 1, "closed": success,
+            "alternative": best['san'][0] if alternative and best['san'] else None,
             "firstTry": first, "scheduled": scheduled, "repeated": repeated and {**repeated, "san": board.san(move)},
-            "message": "Mossa valida: mantiene la qualità della posizione." if success else "C'è un'alternativa migliore. Puoi riprovare: il primo tentativo è già registrato."}
+            "message": "Mossa valida: entro tre mosse non perde nulla, anche se Stockfish preferisce un'altra mossa." if alternative else "Mossa valida: mantiene la qualità della posizione." if success else "C'è un'alternativa migliore. Puoi riprovare: il primo tentativo è già registrato."}
 
 
 @app.get("/api/exercises/{exercise_id}/stubborn")
@@ -1547,7 +1551,8 @@ def practice(exercise_id: str, body: PracticeInput):
     best, actual, loss = evaluator.compare(board, move, nodes=80000)
     with database() as con:
         known = puzzle_history.accepted_before(con, exercise_id, body.move)
-    return {"success": known or mistakes.judge(board, move, best, actual), "san": board.san(move), "actual": actual}
+    success = known or mistakes.judge(board, move, best, actual) or clarity.stands(board, best, actual)
+    return {"success": success, "san": board.san(move), "actual": actual}
 
 
 def puzzle_diagnosis_position(con, exercise_id, session_id):

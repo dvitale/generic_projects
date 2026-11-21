@@ -79,3 +79,30 @@ def test_game_analysis_makes_a_puzzle_only_of_a_clear_position(client, monkeypat
         status = client.get('/api/jobs/' + job['jobId']).json()
     assert status['status'] == 'complete' and seen == ['g6g8']
     assert client.get('/api/exercises').json() == []
+
+
+PUZZLE_90_9B = 'rn1qkb1r/pp3ppp/2p1p3/3p4/3P1Bn1/2N5/PPPQPP2/2KR1BNR w kq - 0 9'
+
+
+def test_a_try_rejected_only_at_depth_stands_and_one_that_loses_material_does_not():
+    # Puzzle 90-9B: ...Nxf2 forks the rooks. e4 opens the second rank to the queen; Be3 guards f2 too and keeps a
+    # piece more, the engine only prefers e4 at depth. f3 and Bh3 let the fork through.
+    board = chess.Board(PUZZLE_90_9B)
+    best = main.evaluator.evaluate(board, nodes=150000)
+    for uci, verdict in [('f4e3', True), ('f2f3', False), ('f1h3', False)]:
+        actual = main.evaluator.evaluate(board, chess.Move.from_uci(uci), nodes=150000)
+        assert clarity.stands(board, best, actual) is verdict, uci
+    # A slower mate never stands against a mate in one.
+    board = chess.Board('r6k/8/5KQ1/8/8/8/8/8 w - - 0 1')
+    best = main.evaluator.evaluate(board, nodes=50000)
+    assert not clarity.stands(board, best, main.evaluator.evaluate(board, chess.Move.from_uci('g6g8'), nodes=50000))
+
+
+def test_an_attempt_that_stands_solves_the_puzzle_and_names_the_engine_move(client, monkeypatch):
+    from test_coach import seed_exercise
+    seed_exercise()
+    monkeypatch.setattr(clarity, 'stands', lambda board, best, actual: actual['pv'][0] == 'g6f7')
+    s = client.post('/api/exercises/ex/sessions').json()
+    result = client.post('/api/exercises/ex/attempts', json={'move': 'g6f7', 'session_id': s['id'], 'version': 0}).json()
+    assert result['success'] and result['closed'] and result['alternative'] == 'Qg7#'
+    assert 'non perde nulla' in result['message']
