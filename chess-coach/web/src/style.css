@@ -984,6 +984,15 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .walk-reply small{display:block;color:var(--muted);margin-top:2px}
 .walk-score{font-size:.9rem;color:var(--muted)}
 .puzzle-filters{margin:4px 0 10px;gap:10px}
+/* Due puzzles: a link under the puzzle panels that opens into the list */
+.due-list{padding:4px 2px}
+.due-list>summary{display:inline-flex;gap:8px;align-items:center;cursor:pointer;list-style:none}
+.due-list>summary::-webkit-details-marker{display:none}
+.due-list-link{color:var(--accent);font-weight:600;font-size:var(--fs-sm);text-decoration:underline;text-underline-offset:3px}
+.due-list-link::after{content:' ▸';text-decoration:none;display:inline-block;margin-left:4px}
+.due-list[open]>summary .due-list-link::after{content:' ▾'}
+.due-list[open]{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-lg);padding:14px 20px 20px;box-shadow:var(--shadow-sm)}
+.due-list[open]>summary{margin-bottom:10px}
 .puzzle-repeated{margin:8px 0;padding:8px 10px;border-left:3px solid var(--accent-ink);background:var(--accent-soft);border-radius:6px}
 .puzzle-repeated p{margin:0 0 6px}.puzzle-repeated details{margin:0 0 4px}
 .repeated-errors{list-style:none;padding:0;margin:0;display:grid;gap:6px}
