@@ -54,8 +54,9 @@ def eligible(con, kind, target_id, timestamp):
     return not row or row['review_after'] <= timestamp
 
 
-def record(con, kind, row, session, success, assisted, timestamp, cap=None):
-    """Record the first answer once. Retries never promote a review stage; cap limits the stage reached."""
+def record(con, kind, row, session, success, assisted, timestamp, cap=None, hours=None):
+    """Record the first answer once. Retries never promote a review stage; cap limits the stage reached;
+    hours replaces the review intervals (stubborn puzzles), still within the cap's interval."""
     first = session['guesses'] == 0
     independent = first and session['exposure'] != 'practice' and eligible(con,kind,row['id'],timestamp)
     if not first:
@@ -65,8 +66,9 @@ def record(con, kind, row, session, success, assisted, timestamp, cap=None):
     if not inserted.rowcount or not independent:
         return False
     promoted = success and not assisted
-    stage = min(row['streak']+1,len(INTERVAL_HOURS),cap or len(INTERVAL_HOURS)) if promoted else 0
-    delay = INTERVAL_HOURS[stage-1] if promoted else 4
+    intervals = hours or INTERVAL_HOURS
+    stage = min(row['streak']+1,len(intervals),cap or len(intervals)) if promoted else 0
+    delay = (min(intervals[stage-1],INTERVAL_HOURS[cap-1]) if cap else intervals[stage-1]) if promoted else 4
     next_review = (datetime.fromisoformat(timestamp)+timedelta(hours=delay)).isoformat()
     # Failed exercises remain in the user's due list; only their independent retest waits.
     due = next_review if promoted else min(row['due_at'],timestamp)

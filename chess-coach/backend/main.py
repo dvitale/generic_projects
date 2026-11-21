@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -33,6 +34,7 @@ from . import diagnosis
 from . import piece_moves
 from . import position_analysis
 from . import puzzle_history
+from . import stubborn
 from . import opening_lines
 from . import gaps
 from . import auth
@@ -1213,6 +1215,33 @@ def exercise_view(row):
             "lastMove": board.peek().uci() if board.move_stack else None}
 
 
+def find_by_code(con, code):
+    """The puzzle named by its short code ('#46-16B', 'PUZZLE #46-16b'); a merged duplicate leads to the live copy."""
+    match = re.fullmatch(r'(?:PUZZLE)?\s*#?\s*(\d+)\s*-\s*(\d+)\s*([BNW])', code.strip().upper())
+    if match is None:
+        raise HTTPException(422, "Codice non valido: scrivi per esempio #46-16B (partita, mossa, B o N).")
+    number, move, side = int(match[1]), int(match[2]), 'B' if match[3] in 'BW' else 'N'
+    wanted = f"{number}-{move}{side}"
+    rows = con.execute('''SELECT e.*,g.title AS game_title,g.created_at AS game_created_at,g.number AS game_number,
+        (SELECT count(*) FROM exercise_sources s WHERE s.exercise_id=e.id) AS occurrences
+        FROM exercises e JOIN games g ON g.id=e.game_id WHERE g.number=?''', (number,)).fetchall()
+    row = next((r for r in rows if puzzle_code(number, reconstruct(r["initial_fen"], json.loads(r["history"]))) == wanted), None)
+    if row is None:
+        raise HTTPException(404, f"Nessun puzzle con codice #{wanted}.")
+    if row["retired"] == "duplicate" and row["position_key"]:
+        live = con.execute('''SELECT e.*,g.title AS game_title,g.created_at AS game_created_at,g.number AS game_number,
+            (SELECT count(*) FROM exercise_sources s WHERE s.exercise_id=e.id) AS occurrences
+            FROM exercises e JOIN games g ON g.id=e.game_id WHERE e.position_key=? AND e.retired IS NULL LIMIT 1''', (row["position_key"],)).fetchone()
+        row = live or row
+    return row
+
+
+@app.get("/api/exercises/code/{code}")
+def exercise_by_code(code: str):
+    with database() as con:
+        return exercise_view(find_by_code(con, code))
+
+
 def find_exercise(con, exercise_id):
     row = con.execute("SELECT * FROM exercises WHERE id=?", (exercise_id,)).fetchone()
     if row is None:
@@ -1380,7 +1409,9 @@ def attempt(exercise_id: str, body: AttemptInput):
         # A wrong idea already played here in an earlier session: said at once, and the puzzle comes back sooner.
         repeated = None if success else puzzle_history.repeated(con, exercise_id, body.session_id, body.move)
         cap = puzzle_history.PERSISTENT_STAGE if repeated or puzzle_history.persistent(con, exercise_id) else None
-        scheduled = training_schedule.record(con,"puzzle",current,session,success,assisted,now(),cap)
+        # A stubborn puzzle comes back after 1, 3 and 7 days instead of the usual intervals.
+        hours = stubborn.HOURS if stubborn.is_stubborn(puzzle_history.wrong_moves(con, exercise_id)) else None
+        scheduled = training_schedule.record(con,"puzzle",current,session,success,assisted,now(),cap,hours)
         if scheduled and find_exercise(con, exercise_id)["streak"] >= MASTERED_STREAK:
             # Learnt: out of the rotation until the same position comes back with a mistake in a game.
             con.execute("UPDATE exercises SET retired='mastered' WHERE id=?", (exercise_id,))
@@ -1397,6 +1428,49 @@ def attempt(exercise_id: str, body: AttemptInput):
             "dueAt": due, "version": body.version + 1, "closed": success,
             "firstTry": first, "scheduled": scheduled, "repeated": repeated and {**repeated, "san": board.san(move)},
             "message": "Mossa valida: mantiene la qualità della posizione." if success else "C'è un'alternativa migliore. Puoi riprovare: il primo tentativo è già registrato."}
+
+
+@app.get("/api/exercises/{exercise_id}/stubborn")
+def stubborn_view(exercise_id: str, session_id: str | None = None):
+    """Why a puzzle keeps failing: the groups of wrong moves once the session has a try; after the puzzle is closed
+    also the right idea played too early and what the solution threatens. Nothing before the first try of a session."""
+    with database() as con:
+        row = dict(find_exercise(con, exercise_id))
+        wrong = puzzle_history.wrong_moves(con, exercise_id)
+        if not stubborn.is_stubborn(wrong):
+            return {"active": False}
+        session = con.execute("SELECT status,guesses FROM puzzle_sessions WHERE id=? AND exercise_id=?", (session_id, exercise_id)).fetchone() if session_id else None
+        if session is None or (session["status"] == "active" and not session["guesses"]):
+            return {"active": True, "waiting": True}
+        stored, winning = {}, set()
+        for r in con.execute('''SELECT m.evidence FROM training_mistakes m JOIN exercises e ON e.id=m.target_id WHERE m.kind='puzzle'
+                AND e.position_key=(SELECT position_key FROM exercises WHERE id=?) ORDER BY m.id''', (exercise_id,)):
+            evidence = json.loads(r["evidence"])
+            stored[evidence["move"]] = evidence["actual"]
+        cached = con.execute("SELECT moves,version,data FROM stubborn_puzzles WHERE exercise_id=?", (exercise_id,)).fetchone()
+    board = reconstruct(row["initial_fen"], json.loads(row["history"]))
+    lines = {}
+    for _, move, _ in wrong:
+        if move not in lines and chess.Move.from_uci(move) in board.legal_moves:
+            # Tries older than the stored refutations get theirs from Stockfish.
+            actual = stored.get(move) or evaluator.evaluate(board, chess.Move.from_uci(move), nodes=stubborn.NODES)
+            lines[move] = actual["pv"]
+            if (actual.get("mate") or 0) > 0:
+                winning.add(move)
+    groups = stubborn.groups(board, lines, winning)
+    out = {"active": True, "closed": session["status"] != "active", "fen": board.fen(), "wrong": len(lines),
+           "summary": stubborn.summary(groups, len(lines)), "groups": groups}
+    if out["closed"]:
+        key = json.dumps(sorted(lines))
+        if cached and cached["moves"] == key and cached["version"] == stubborn.VERSION:
+            extra = json.loads(cached["data"])
+        else:
+            extra = {"order": stubborn.order(board, row["best_move"], lines),
+                     "threat": stubborn.threat(board, row["best_move"], groups[0]["leverUci"] if groups else None)}
+            with database() as con:
+                con.execute("INSERT OR REPLACE INTO stubborn_puzzles VALUES(?,?,?,?)", (exercise_id, key, stubborn.VERSION, json.dumps(extra)))
+        out.update(extra)
+    return out
 
 
 @app.post("/api/exercises/{exercise_id}/reveal")

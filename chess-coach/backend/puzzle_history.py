@@ -22,6 +22,8 @@ def migrate(con):
             con.execute(f'ALTER TABLE attempts ADD COLUMN {name} {declaration}')
     if 'last_hint' not in {r[1] for r in con.execute('PRAGMA table_info(puzzle_sessions)')}:
         con.execute('ALTER TABLE puzzle_sessions ADD COLUMN last_hint TEXT')
+    # Stockfish readings of a stubborn puzzle, kept until another different wrong move arrives.
+    con.execute('CREATE TABLE IF NOT EXISTS stubborn_puzzles(exercise_id TEXT PRIMARY KEY, moves TEXT NOT NULL, version INTEGER NOT NULL, data TEXT NOT NULL)')
 
 
 def wrong_moves(con, exercise_id):
