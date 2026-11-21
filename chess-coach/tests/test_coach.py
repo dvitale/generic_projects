@@ -140,7 +140,15 @@ def test_drill_budget_and_only_new_decisions_analyzed(client):
     assert all(d['ply']>=6 for d in result['decisions'])
 
 
-def test_import_analysis_and_personal_drill(client):
+def every_position_clear(monkeypatch):
+    """The game of a test becomes puzzles whatever backend/clarity.py would say: the test is about something else."""
+    from backend import clarity
+    monkeypatch.setattr(clarity, 'judge', lambda board, played=None: {'v': clarity.VERSION, 'kind': 'material'})
+
+
+def test_import_analysis_and_personal_drill(client, monkeypatch):
+    # 3.Qxe5+ loses the queen, but the strongest move the puzzle rejects (c3 against Bc4) loses only at depth.
+    every_position_clear(monkeypatch)
     body={'pgn':'[White "Test"]\n[Black "Other"]\n\n1. e4 e5 2. Qh5 Nc6 3. Qxe5+ Nxe5 *','color':'w'}
     response=client.post('/api/import',json=body)
     assert response.status_code==200,response.text

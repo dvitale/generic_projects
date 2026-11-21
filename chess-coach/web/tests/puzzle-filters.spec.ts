@@ -3,9 +3,9 @@ import {test,expect} from '@playwright/test'
 test.afterEach(async({page})=>{await page.unrouteAll({behavior:'ignoreErrors'})})
 
 test('due puzzles can be filtered by phase and theme',async({page,request})=>{
-  // An opening mistake with Black (3...Nf6?? allows Qxf7#) and an endgame one with White (Qb8+? Kxb8).
+  // An opening mistake with Black (2...Nf6? misses Bxg4, the queen) and an endgame one with White (Qb8+? Kxb8).
   const games:string[]=[]
-  for(const [pgn,color] of [['1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. Qxf7# 1-0','b'],
+  for(const [pgn,color] of [['1. e4 d5 2. Qg4 Nf6 *','b'],
                             ['[FEN "1k6/8/1QK5/1P6/8/8/8/8 b - - 0 1"]\n[SetUp "1"]\n\n1... Ka8 2. Qb8+ *','w']]){
     const game=await(await request.post('/api/import',{data:{pgn,color}})).json()
     const job=await(await request.post(`/api/games/${game.id}/analysis`,{data:{}})).json()
@@ -24,7 +24,7 @@ test('due puzzles can be filtered by phase and theme',async({page,request})=>{
   await page.getByText('Da ripassare',{exact:true}).click()
   await expect(list).toHaveCount(2)
   await expect(list.first()).toBeVisible()
-  await expect(list.filter({hasText:'Apertura · Mossa 3'})).toHaveCount(1)
+  await expect(list.filter({hasText:'Apertura · Mossa 2'})).toHaveCount(1)
   await page.getByLabel('Fase del puzzle').selectOption('endgame')
   await expect(list).toHaveCount(1)
   await expect(list.first()).toContainText('Finale · Mossa 2')

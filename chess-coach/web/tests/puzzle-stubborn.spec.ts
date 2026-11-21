@@ -32,6 +32,11 @@ test('a puzzle opened by its code explains why it keeps failing, briefly while o
   await expect(panel).toBeVisible({timeout:30000})
   await expect(panel).toContainText('Qg8+')
   await expect(panel).toContainText('perde la donna in g8')
+  // The refutation replayed in a window gives the score at its start and at its end.
+  await panel.getByRole('button',{name:'Mostra'}).first().click()
+  const scores=page.getByLabel('Punteggio della variante')
+  await expect(scores).toContainText(/Punteggio all’inizio matto del Bianco in 1 → a fine sequenza (patta|[+−]\d)/,{timeout:30000})
+  await page.keyboard.press('Escape')
   await expect(panel).toContainText('A puzzle chiuso qui trovi anche')
   await page.getByRole('button',{name:'Mostra soluzione',exact:true}).click()
   await page.getByRole('button',{name:'Salta: mostra subito'}).click()

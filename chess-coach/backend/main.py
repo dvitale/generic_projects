@@ -31,6 +31,7 @@ from . import training_schedule, pgn_import, learning
 from . import study, openings, visualization, lessons
 from . import problems
 from . import diagnosis
+from . import clarity
 from . import piece_moves
 from . import position_analysis
 from . import puzzle_history
@@ -129,6 +130,8 @@ def init_db():
         if 'last_shown_at' not in {r[1] for r in con.execute('PRAGMA table_info(exercises)')}:
             con.execute('ALTER TABLE exercises ADD COLUMN last_shown_at TEXT')
         migrate_exercise_positions(con)
+        if 'clarity' not in {r[1] for r in con.execute('PRAGMA table_info(exercises)')}:
+            con.execute('ALTER TABLE exercises ADD COLUMN clarity TEXT')  # the verdict of backend/clarity.py, JSON
         columns = {r[1] for r in con.execute("PRAGMA table_info(attempts)")}
         for name, declaration in {"session_id": "TEXT", "is_first": "INTEGER NOT NULL DEFAULT 0", "exposure": "TEXT NOT NULL DEFAULT 'legacy'"}.items():
             if name not in columns:
@@ -161,6 +164,7 @@ async def lifespan(app):
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="analysis")
     init_db()
     executor.submit(prevention.backfill_reach, database, load_analysis)
+    executor.submit(judge_puzzle_clarity)
     evaluator.start()
     try:
         yield
@@ -1065,6 +1069,11 @@ def analyze_game(job_id, snapshot):
             update_job(job_id, progress=round((ply + 1) / len(moves) * 100))
         analysis = {"decisions": decisions, "moves": reviewed_moves, "reviewVersion": 3, "critical": critical(decisions), "engine": evaluator.name,
                     "createdAt": now(), "version": len(moves), "source": snapshot["source"], "note": "Analisi a budget limitato. Temi indicativi, non diagnosi definitive."}
+        # Only a position whose point shows within three moves becomes a puzzle (backend/clarity.py). Judged before
+        # the write transaction: the searches take seconds.
+        verdicts = {item['ply']: clarity.judge(reconstruct(snapshot['initial_fen'], moves[:item['ply']]), played=item['played'])
+                    for item in (analysis['critical'] if snapshot['source'] != 'stockfish' else [])
+                    if item["best"]["pv"] and puzzle_worthy(item)}
         with database() as con:
             con.execute('BEGIN IMMEDIATE')
             current = find_game(con, snapshot['id'])
@@ -1076,8 +1085,8 @@ def analyze_game(job_id, snapshot):
             if snapshot['source'] != 'stockfish':
                 prevention.seed_game(con, snapshot, analysis, now())
             for item in analysis['critical'] if snapshot['source'] != 'stockfish' else []:
-                if item["best"]["pv"] and puzzle_worthy(item):
-                    store_exercise(con, snapshot, moves, item, now())
+                if item['ply'] in verdicts and clarity.clear(verdicts[item['ply']]):
+                    store_exercise(con, snapshot, moves, item, now(), verdicts[item['ply']])
         update_job(job_id, status="complete", progress=100, result=analysis)
     except Exception as exc:
         update_job(job_id, status="failed", error=str(exc))
@@ -1142,7 +1151,7 @@ def migrate_exercise_positions(con):
     if 'position_key' in {r[1] for r in con.execute('PRAGMA table_info(exercises)')}:
         return
     con.execute('ALTER TABLE exercises ADD COLUMN position_key TEXT')
-    con.execute('ALTER TABLE exercises ADD COLUMN retired TEXT')  # NULL active, 'mastered', 'duplicate' or 'obsolete'
+    con.execute('ALTER TABLE exercises ADD COLUMN retired TEXT')  # NULL active, 'mastered', 'duplicate', 'obsolete' or 'unclear'
     con.execute('CREATE INDEX IF NOT EXISTS exercises_position ON exercises(position_key)')
     first = {}
     for row in con.execute('SELECT rowid,* FROM exercises ORDER BY rowid').fetchall():
@@ -1169,23 +1178,45 @@ def retire_obsolete_exercises(con):
             con.execute("UPDATE exercises SET retired='obsolete' WHERE id=?", (ex['id'],))
 
 
-def store_exercise(con, snapshot, moves, item, timestamp):
-    """One puzzle per position: the same mistake in another game brings the existing puzzle back instead of a copy."""
+def judge_puzzle_clarity():
+    """Puzzles in rotation not yet judged by the current clarity rule are judged once, on the analysis worker; those
+    whose point does not show within three moves leave the rotation (retired = 'unclear')."""
+    with database() as con:
+        rows = [dict(r) for r in con.execute('''SELECT e.id,e.initial_fen,e.history,e.ply,g.moves FROM exercises e
+            JOIN games g ON g.id=e.game_id WHERE e.retired IS NULL
+            AND (e.clarity IS NULL OR json_extract(e.clarity,'$.v') IS NOT ?)''', (clarity.VERSION,))]
+    for row in rows:
+        history, game = json.loads(row['history']), json.loads(row['moves'])
+        # The game move is the known wrong answer, while the game still has the same moves up to the puzzle.
+        played = game[row['ply']] if len(game) > row['ply'] and game[:row['ply']] == history else None
+        found = clarity.judge(reconstruct(row['initial_fen'], history), played=played)
+        if found is None:
+            continue
+        with database() as con:
+            con.execute("UPDATE exercises SET clarity=?,retired=CASE WHEN ? THEN NULL ELSE 'unclear' END WHERE id=? AND retired IS NULL",
+                        (json.dumps(found), clarity.clear(found), row['id']))
+
+
+def store_exercise(con, snapshot, moves, item, timestamp, found=None):
+    """One puzzle per position: the same mistake in another game brings the existing puzzle back instead of a copy.
+    found is the clarity verdict that let the position become a puzzle."""
     history = moves[:item['ply']]
     key = position_key(reconstruct(snapshot['initial_fen'], history))
     values = (item['best']['pv'][0], item['loss'], item['theme'])
+    verdict = json.dumps(found) if found else None
     existing = con.execute("SELECT * FROM exercises WHERE position_key=? AND retired IS NOT 'duplicate' ORDER BY rowid LIMIT 1", (key,)).fetchone()
     if existing is None:
-        con.execute("""INSERT INTO exercises(id,game_id,ply,initial_fen,history,theme,best_move,loss,due_at,position_key)
-          VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(game_id,ply) DO UPDATE SET
-          best_move=excluded.best_move,loss=excluded.loss,theme=excluded.theme,position_key=excluded.position_key""",
+        con.execute("""INSERT INTO exercises(id,game_id,ply,initial_fen,history,theme,best_move,loss,due_at,position_key,clarity)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(game_id,ply) DO UPDATE SET
+          best_move=excluded.best_move,loss=excluded.loss,theme=excluded.theme,position_key=excluded.position_key,
+          clarity=COALESCE(excluded.clarity,clarity)""",
                     (f"{snapshot['id']}:{snapshot['revision']}:{item['ply']}", snapshot['id'], item['ply'], snapshot['initial_fen'],
-                     json.dumps(history), item['theme'], *values[:2], timestamp, key))
+                     json.dumps(history), item['theme'], *values[:2], timestamp, key, verdict))
         ex_id = con.execute('SELECT id FROM exercises WHERE game_id=? AND ply=?', (snapshot['id'], item['ply'])).fetchone()[0]
         con.execute('INSERT OR REPLACE INTO exercise_sources VALUES(?,?,?,?)', (ex_id, snapshot['id'], item['ply'], timestamp))
         return ex_id
     known = con.execute('SELECT exercise_id FROM exercise_sources WHERE game_id=? AND ply=?', (snapshot['id'], item['ply'])).fetchone()
-    con.execute('UPDATE exercises SET best_move=?,loss=?,theme=? WHERE id=?', (*values, existing['id']))
+    con.execute('UPDATE exercises SET best_move=?,loss=?,theme=?,clarity=COALESCE(?,clarity) WHERE id=?', (*values, verdict, existing['id']))
     if known is None or known[0] != existing['id']:
         # A repeated mistake: the puzzle was not learnt, even if it had left the rotation.
         con.execute('INSERT OR REPLACE INTO exercise_sources VALUES(?,?,?,?)', (existing['id'], snapshot['id'], item['ply'], timestamp))
@@ -1351,6 +1382,9 @@ def classify_later(exercise_id):
 
 def exercise_extras(row, found, board):
     """Maia's tempting move and the candidate moves for a puzzle, stored with its solution once Maia could judge them."""
+    if found.get("tempting") and found["tempting"].get("v", 1) < diagnosis.TEMPT_VERSION:
+        # Stored before the deeper lines and the material note: redone on the next hint.
+        found.pop("tempting")
     if "tempting" not in found or "candidates" not in found:
         with database() as con:
             rating = problems.current_rating(con)[0]
@@ -1399,6 +1433,9 @@ def attempt(exercise_id: str, body: AttemptInput):
     with database() as con:
         known = puzzle_history.accepted_before(con, exercise_id, body.move)
     success = known or mistakes.judge(board, move, best, actual)
+    if not success:
+        # The refutation is shown and stored: never a lone quiet reply.
+        actual = evaluator.extend(board, actual)
     with database() as con:
         con.execute("BEGIN IMMEDIATE")
         session = active_session(con, exercise_id, body.session_id, body.version)

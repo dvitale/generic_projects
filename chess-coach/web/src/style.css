@@ -999,6 +999,7 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .puzzle-repeated{margin:8px 0;padding:8px 10px;border-left:3px solid var(--accent-ink);background:var(--accent-soft);border-radius:6px}
 .stubborn-panel h3{margin-bottom:6px}.stubborn-groups{margin:8px 0;padding-left:18px;display:grid;gap:6px;font-size:var(--fs-sm)}
 .stubborn-groups small{display:block;color:var(--muted)}.stubborn-reading{margin-top:8px;font-size:var(--fs-sm)}
+.line-scores{margin:6px 0 0;font-size:var(--fs-sm);color:var(--text-2)}
 .puzzle-repeated p{margin:0 0 6px}.puzzle-repeated details{margin:0 0 4px}
 .repeated-errors{list-style:none;padding:0;margin:0;display:grid;gap:6px}
 .repeated-errors li{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}

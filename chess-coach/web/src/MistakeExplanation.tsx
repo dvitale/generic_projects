@@ -45,6 +45,17 @@ function useAnalysis(fen:string|null,move?:string):Analysis|null{
 }
 
 const points=(cp:number)=>(cp/100).toFixed(2).replace('.',',')
+const scoreText=(a:Analysis|null,fen:string)=>!a?'…':a.terminal==='checkmate'?'scacco matto':a.terminal==='draw'?'patta':objectiveScore(a.evaluation,moverOf(fen))
+// White's centipawns of an analysed position, or null for mates and ended games.
+const whiteCp=(a:Analysis|null,fen:string)=>!a||a.terminal||a.evaluation.mate!==null?null:a.evaluation.cp*(moverOf(fen)==='w'?1:-1)
+
+/** Stockfish's score where the line starts and where it ends, and the change for the side to move at the start. */
+function LineScores({start,end}:{start:string;end:string}){
+  const first=useAnalysis(start),final=useAnalysis(end)
+  const a=whiteCp(first,start),b=whiteCp(final,end)
+  const change=a===null||b===null?null:(b-a)*(moverOf(start)==='w'?1:-1)
+  return <p className="line-scores" aria-label="Punteggio della variante">Punteggio all’inizio <strong>{scoreText(first,start)}</strong> → a fine sequenza <strong>{scoreText(final,end)}</strong>{change!==null&&<> · per te <strong>{change>=0?'+':'−'}{points(Math.abs(change))}</strong></>}</p>
+}
 const legal=(fen:string)=>new Chess(fen).moves({verbose:true}).map(m=>m.from+m.to+(m.promotion??''))
 
 /** The two Stockfish lines on a small board, stepped by hand or played back on their own.
@@ -104,6 +115,7 @@ function LineReplay({explanation,autoplay=false,explore=false}:{explanation:Expl
       <span role="status">{status}</span>
       <button aria-label="Mossa successiva della variante" disabled={free?freeAt===free.moves.length:at===last} onClick={next}>→</button>
     </div>
+    {last>0&&<LineScores start={steps[0].fen} end={steps[last].fen}/>}
     {explore&&<div className="line-analysis" aria-label="Analisi di Stockfish">
       {free&&<p className="line-free"><button onClick={()=>go(free.base)}>↩ Torna alla variante</button>{verdict&&<span className={`line-verdict ${verdict.best||verdict.label==='Buona scelta'?'good':verdict.label==='Imprecisione'?'inaccuracy':'mistake'}`}>
         <strong>{verdict.san}</strong>: {verdict.best?'prima scelta di Stockfish':verdict.label.toLowerCase()}{!verdict.best&&verdict.loss>0&&<> (perde {points(verdict.loss)})</>} · valutazione {objectiveScore(verdict,moverOf(parent!))}</span>}</p>}

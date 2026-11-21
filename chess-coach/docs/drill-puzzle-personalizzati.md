@@ -62,6 +62,21 @@ Maia3 è basato su Transformer/Chessformer. Il riferimento iniziale a una CNN ri
 - Un puzzle per posizione (`store_exercise` in `backend/main.py`, chiave EPD senza contatori): lo stesso errore in un'altra partita riporta in scadenza il puzzle esistente e azzera la serie, invece di crearne una copia; le occorrenze stanno in `exercise_sources`.
 - Dopo 3 successi indipendenti di fila (`MASTERED_STREAK`) il puzzle è imparato (`retired = 'mastered'`) ed esce dalla rotazione finché l'errore non si ripete in partita.
 - Nascono puzzle solo dalle decisioni `puzzle_worthy`: errore da 1,80 (`ERROR_CP`) o matto mancato. A ogni avvio `retire_obsolete_exercises` ritira (`retired = 'obsolete'`) i puzzle le cui occorrenze, rigiudicate da `load_analysis` con la regola attuale, non lo sono più.
+- **Solo puzzle che si capiscono** (`backend/clarity.py`, dal 21 novembre 2026). Una posizione diventa puzzle solo se, entro 3 mosse di chi risolve (`PLIES = 6` semimosse, più le catture che seguono subito, così il conto non si ferma a metà di uno scambio), la soluzione fa concretamente meglio della mossa più forte che il puzzle rifiuterebbe. Concretamente significa:
+  - un matto in 3 al massimo;
+  - almeno 2 pedoni di materiale in più (`LOSS`: un pezzo per un pedone è un pezzo perso).
+
+  Se la soluzione vince materiale, deve vincerne almeno 3 pedoni (`GAIN`: un pezzo, oppure la qualità e un pedone). Altrimenti il puzzle è chiaro solo come difesa, cioè quando la mossa sbagliata perde almeno 2 pedoni o subisce un matto.
+
+  Un matto più lento non salva la mossa rifiutata: se c'è un matto in 1, il puzzle è trovarlo.
+
+  Per trovare la mossa rifiutata, Stockfish (150.000 nodi a mossa, `NODES`) confronta in una sola ricerca MultiPV la soluzione con le 4 alternative più forti (`CANDIDATES = 5` in tutto). Se le accetta tutte (criterio di `mistakes.accepted`), la mossa sbagliata da confrontare è quella della partita. Se nemmeno quella perde in modo concreto, il puzzle non nasce.
+
+  Il verdetto ha un `kind` tra `mate`, `material` (la soluzione vince materiale) e `defence` (la soluzione salva soltanto ciò che la mossa sbagliata perde), oppure `unclear`. È salvato in `exercises.clarity` come JSON, con le due linee e `v` (`VERSION`).
+
+  `analyze_game` giudica le posizioni prima della transazione di scrittura e salva solo quelle chiare. All'avvio `judge_puzzle_clarity`, sul worker delle analisi, giudica una volta sola i puzzle in rotazione senza un verdetto della versione corrente e ritira quelli non chiari (`retired = 'unclear'`). Restano nello storico e si aprono ancora dal codice.
+
+  Sui 189 puzzle attivi in produzione il 21 novembre 2026 ne restavano 80: 33 matti, 22 con guadagno di materiale e 25 difese. Il #47-15B resta (Qxg7 vince la torre h8); il #46-16B e il #40-10B escono. Le ricerche a nodi limitati non sono deterministiche: un caso al limite può cambiare verdetto fra due ricerche, ma quello salvato non viene rifatto.
 - `listed_exercises` mette in lista i puzzle mai tentati solo entro `new_puzzle_quota` (limite delle nuove posizioni meno i puzzle tentati per la prima volta oggi, nel fuso del piano; `CHESS_COACH_NEW_PUZZLE_LIMIT` lo sostituisce nelle prove), i più costosi per primi; `GET /api/profile` riporta `newWaiting`. Ogni puzzle ha una `phase` (`opening`, `middlegame`, `endgame`) per i filtri dell'interfaccia.
 - Le sessioni aperte vengono riprese per impedire che una ricarica azzeri il primo tentativo.
 - A puzzle chiuso, **Gioca da qui** avvia una partita contro Maia dalla posizione del puzzle; prima della chiusura non è disponibile, per non anticipare il tentativo.

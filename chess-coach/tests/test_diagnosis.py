@@ -272,3 +272,29 @@ def test_own_puzzle_hints_name_the_motif_and_gaps_count_it(client, monkeypatch):
     with main.database() as con:
         records, missing = gaps.own_records(con)
     assert records[0]['keys'][0] == 'kind:forcing' and 'theme:fork' in records[0]['keys'] and not missing
+
+
+
+def test_the_material_note_says_when_a_loss_is_not_about_material():
+    # Puzzle 46-16B: Qxb7 takes a pawn; the solution dxc6 ends with one pawn more than that.
+    board = chess.Board('r4rk1/pp3ppp/3p4/2pP2q1/1Q6/5P2/PPP2P1P/1K1R3R w - c6 0 16')
+    move = chess.Move.from_uci('b4b7')
+    best = {'pv': ['d5c6', 'b7c6', 'b4d6', 'a8d8', 'd6c6']}
+    kept = {'pv': ['b4b7', 'f8b8', 'b7a6', 'g5f6']}
+    assert diagnosis.material_note(board, move, best, kept) == (
+        "Alla fine della linea hai ancora un pedone in più. Con la mossa giusta, alla fine della sua linea, avresti un pedone in più che dopo Qxb7.")
+    # The pawn comes back and the solution's line ends level too: the difference is positional.
+    back = {'pv': ['b4b7', 'g5f4', 'b7a6', 'f4f3']}
+    level = {'pv': ['d5c6', 'b7c6']}
+    note = diagnosis.material_note(board, move, level, back)
+    assert note.startswith("Il materiale che prendi torna all'avversario") and 'Non è una questione di materiale' in note
+    # A line ending in a dead draw or stalemate gets no note.
+    bare = chess.Board('7k/8/5KQ1/8/8/8/8/8 w - - 0 1')
+    assert diagnosis.material_note(bare, chess.Move.from_uci('g6g8'), {'pv': ['g6g7']}, {'pv': ['g6g8', 'h8g8']}) == ''
+
+
+def test_a_lone_quiet_reply_is_extended_to_a_readable_line():
+    board = chess.Board('r4rk1/pp3ppp/3p4/2pP2q1/1Q6/5P2/PPP2P1P/1K1R3R w - c6 0 16')
+    short = {'pv': ['b4b7', 'a7a5'], 'san': ['Qxb7', 'a5'], 'cp': -40, 'mate': None}
+    longer = diagnosis.evaluator.extend(board, short)
+    assert longer['pv'][:2] == ['b4b7', 'a7a5'] and len(longer['pv']) >= 10 and len(longer['san']) == len(longer['pv'])

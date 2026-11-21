@@ -86,7 +86,8 @@ async function importAndOpen(page:import('@playwright/test').Page,pgn:string){
 
 test('PGN review creates personalized puzzles and tracks assistance',async({page})=>{
   await page.goto('/')
-  await importAndOpen(page,'[White "Demo"]\n[Black "Opponent"]\n\n1. e4 e5 2. Qh5 Nc6 3. Qxe5+ Nxe5 *')
+  // 4.d3 misses Qxf7#: a puzzle whose point shows at once (backend/clarity.py).
+  await importAndOpen(page,'[White "Demo"]\n[Black "Opponent"]\n\n1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 4. d3 *')
   await page.getByRole('button',{name:/^(Analizza partita|Ricalcola analisi)$/}).click()
   await expect(page.getByText(/Revisione pronta/)).toBeVisible({timeout:60000})
   await page.getByRole('button',{name:/^Puzzle/}).click()

@@ -29,6 +29,9 @@ def stockfish_path():
 # A line that ends where the engine's next move is a capture or a check is continued by SETTLE_PLIES,
 # at most SETTLE_STEPS times, each step judged with SETTLE_NODES (idea from the Queen paper, arXiv 2610.03695).
 SETTLE_NODES, SETTLE_PLIES, SETTLE_STEPS = 10000, 2, 6
+# A refutation shown to the player is continued to LINE_PLIES (puzzle 46-16B showed only «Qxb7 a5»): a quiet reply
+# alone explains nothing. At most LINE_STEPS more searches.
+LINE_PLIES, LINE_STEPS = 10, 5
 
 
 class Evaluator:
@@ -118,6 +121,30 @@ class Evaluator:
                     pv.append(move.uci())
                     cursor.push(move)
             return {**evaluation, "pv": pv, "san": san} if len(pv) > len(evaluation["pv"]) else evaluation
+
+    def extend(self, board, evaluation, plies=LINE_PLIES, nodes=SETTLE_NODES):
+        """The line continued by the engine until it is plies long or the game ends, then settled."""
+        if not evaluation["pv"]:
+            return evaluation
+        with self.lock:
+            cursor = board.copy(stack=False)
+            for uci in evaluation["pv"]:
+                cursor.push_uci(uci)
+            pv, san = list(evaluation["pv"]), list(evaluation["san"])
+            for _ in range(LINE_STEPS):
+                if len(pv) >= plies or cursor.is_game_over():
+                    break
+                follow = self._analyse(cursor, nodes).get("pv", [])
+                if not follow:
+                    break
+                for move in follow[:plies - len(pv)]:
+                    if move not in cursor.legal_moves:
+                        break
+                    san.append(cursor.san(move))
+                    pv.append(move.uci())
+                    cursor.push(move)
+            longer = {**evaluation, "pv": pv, "san": san} if len(pv) > len(evaluation["pv"]) else evaluation
+            return self.settle(board, longer)
 
     def compare_candidates(self, board, played, nodes=24000):
         with self.lock:

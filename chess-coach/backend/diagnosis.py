@@ -245,6 +245,9 @@ def motif(board, found):
 # solution, is chosen at least TEMPT_SHARE of the time and loses at least TEMPT_DROP of expected score (Queen paper's
 # mistake threshold, arXiv 2610.03695).
 TEMPT_CANDIDATES, TEMPT_SHARE, TEMPT_DROP, TEMPT_NODES = 3, 0.10, 0.10, 60000
+# The chosen tempting move and the solution are searched again deeper for the text and the line («Mostra»).
+# Version 2: deeper lines of at least engine.LINE_PLIES and the material note; older stored ones are redone.
+TEMPT_DEEP_NODES, TEMPT_VERSION = 240000, 2
 MAIA_ELO = (600, 2600)
 STATES = {'much_worse': 'sei in forte svantaggio', 'worse': 'sei in svantaggio', 'equal': 'la posizione è in equilibrio',
           'better': 'sei in vantaggio', 'much_better': 'sei in forte vantaggio'}
@@ -270,6 +273,12 @@ def tempting(board, found, elo):
         actual = evaluator.settle(board, evaluator.evaluate(board, move, nodes=TEMPT_NODES))
         if expected(best) - expected(actual) < TEMPT_DROP:
             continue
+        # A deeper search for what is shown: the reply found with few nodes can be a poor one (puzzle 46-16B: …a5).
+        deep_best = evaluator.extend(board, evaluator.evaluate(board, chess.Move.from_uci(found['move']), nodes=TEMPT_DEEP_NODES))
+        deep = evaluator.extend(board, evaluator.evaluate(board, move, nodes=TEMPT_DEEP_NODES))
+        if expected(deep_best) - expected(deep) < TEMPT_DROP:
+            continue
+        best, actual = deep_best, deep
         san, share = board.san(move), round(candidate['probability'] * 100)
         sentence = explain.explain(board.fen(), move.uci(), best, actual)
         if sentence and sentence['motif'] in explain.SAFE_MOTIFS:
@@ -283,10 +292,50 @@ def tempting(board, found, elo):
                 after_move = board.copy(stack=False)
                 after_move.push(move)
                 why += f" La risposta più forte è {explain.label(after_move, chess.Move.from_uci(actual['pv'][1]))}."
-        return {'move': move.uci(), 'san': san, 'share': share, 'elo': elo, 'line': actual['pv'],
+            note = material_note(board, move, best, actual)
+            why += f" {note}" if note else ''
+        return {'move': move.uci(), 'san': san, 'share': share, 'elo': elo, 'line': actual['pv'], 'v': TEMPT_VERSION,
                 'text': f"La mossa che viene più naturale è {san}: al tuo livello la sceglierebbe circa un giocatore su "
                         f"{max(1, round(100 / share))}. {why}"}
     return None
+
+
+def pawns(n):
+    return 'un pedone' if n == 1 else f"l'equivalente di {n} pedoni"
+
+
+def material_note(board, move, best, actual):
+    """What the wrong line and the solution's line do to the material, for the side to move: a loss that is positional
+    is said to be so instead of leaving the player to look for a tactic that is not there."""
+    me = board.turn
+
+    def end(pv):
+        cursor = board.copy(stack=False)
+        for uci in pv:
+            step = chess.Move.from_uci(uci)
+            if step not in cursor.legal_moves:
+                break
+            cursor.push(step)
+        return cursor
+    finish = end(actual['pv'])
+    if finish.is_game_over():
+        # A line that ends in mate, stalemate or a dead draw says it all: material is beside the point.
+        return ''
+    start, mine, right = insights.material(board, me), insights.material(finish, me), insights.material(end(best['pv']), me)
+    after = board.copy(stack=False)
+    after.push(move)
+    took = insights.material(after, me) - start
+    if mine < start:
+        text = f"Alla fine della linea hai {pawns(start - mine)} di materiale in meno rispetto a ora."
+    elif took > 0 and mine == start:
+        text = "Il materiale che prendi torna all'avversario: alla fine della linea il bilancio è lo stesso di ora."
+    elif mine > start:
+        text = f"Alla fine della linea hai ancora {pawns(mine - start)} in più."
+    else:
+        text = "Alla fine della linea il materiale è lo stesso di ora."
+    if right > mine:
+        return text + f" Con la mossa giusta, alla fine della sua linea, avresti {pawns(right - mine)} in più che dopo {board.san(move)}."
+    return text + " Non è una questione di materiale: la differenza è nella posizione, cioè nell'attività dei pezzi e nei pedoni deboli."
 
 
 # Candidate moves (Queen paper, arXiv 2610.03695): the solution among CHOICES moves that a player could consider,

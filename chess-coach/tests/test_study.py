@@ -6,7 +6,7 @@ import chess
 import chess.pgn
 
 from backend import main, study, tutor
-from test_coach import client
+from test_coach import client, every_position_clear
 
 # After 1.e4 e5 2.Nf3 Nc6: 3.Nxe5? loses the knight to 3...Nxe5.
 FEN = 'r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'
@@ -100,7 +100,8 @@ def test_recall_quiz_is_engine_verified_and_keeps_the_first_answer(client):
     assert client.post(path, json={'question': 0, 'choice': 5}).status_code == 422
 
 
-def test_game_pack_links_every_training_activity(client):
+def test_game_pack_links_every_training_activity(client, monkeypatch):
+    every_position_clear(monkeypatch)
     game_id = analysed_game(client)
     client.post('/api/study/cards', json={'fen': FEN, 'lesson': 'Il cavallo c6 difende e5.', 'gameId': game_id, 'ply': 0})
     pack = client.get(f'/api/study/games/{game_id}/pack').json()

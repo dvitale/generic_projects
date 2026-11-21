@@ -1,7 +1,7 @@
 import {test,expect,type APIRequestContext} from '@playwright/test'
 
-// After 1.e4 e5 2.Nf3 Nc6: 3.Nxe5? loses the knight to 3...Nxe5.
-const FEN='r1bqkbnr/pppp1ppp/2n5/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 2 3'
+// After 1.e4 e5 2.Nf3 d6: 3.Nxe5? loses the knight for a pawn to 3...dxe5, a puzzle whose point shows at once.
+const FEN='rnbqkbnr/ppp2ppp/3p4/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R w KQkq - 0 3'
 
 async function analysedGame(request:APIRequestContext){
   const game=await(await request.post('/api/games',{data:{fen:FEN,title:'Studio e2e'}})).json()
@@ -32,7 +32,7 @@ test('A game pack leads to a lesson card, the recall quiz and the position tutor
   await expect(question.getByRole('status')).toContainText(/Esatto|Non proprio/)
   await question.getByRole('button',{name:'Prossima domanda →'}).click()
   await expect(question).toContainText('Dopo 3. Nxe5, qual era la risposta più forte dell’avversario?')
-  await question.getByRole('button',{name:'Nxe5',exact:true}).click()
+  await question.getByRole('button',{name:'dxe5',exact:true}).click()
   await expect(question.getByRole('status')).toContainText('✓ Esatto')
   await page.screenshot({path:'test-results/study-quiz.png'})
 
