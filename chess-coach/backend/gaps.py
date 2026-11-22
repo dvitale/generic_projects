@@ -45,7 +45,7 @@ METHOD_THEMES = {'quietMove', 'defensiveMove', 'long', 'veryLong'}
 # Length, outcome and source tags say nothing about what had to be seen.
 IGNORED_THEMES = {'short', 'oneMove', 'advantage', 'crushing', 'master', 'masterVsMaster', 'superGM', 'middlegame', 'opening', 'equality', 'mate'}
 # The Lichess theme a path trains for a kind of solution of the player's own puzzles.
-KIND_THEMES = {'quiet_threat': 'quietMove', 'prophylaxis': 'defensiveMove', 'forcing': 'long'}
+KIND_THEMES = {'quiet_threat': 'quietMove', 'prophylaxis': 'defensiveMove', 'counterattack': 'defensiveMove', 'forcing': 'long'}
 
 LESSONS = {
     'quietMove': ('Mossa tranquilla', 'La mossa decisiva non dà scacco e non cattura: crea una minaccia che l’avversario non riesce a parare, oppure gli toglie l’ultima difesa.',

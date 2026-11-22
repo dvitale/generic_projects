@@ -194,6 +194,25 @@ test('the diagnosis before the solution counts the failed attempts as candidates
   await again.getByRole('button',{name:'Non vedo minacce'}).click()
   await again.getByRole('button',{name:'Confronta e mostra la soluzione'}).click()
   await expect(again.locator('.diagnosis-solution')).toContainText('Il perché sulla scacchiera: c5 chiude la linea dell’alfiere in a7, che non arriva più a d4, e3 e f2, accanto al tuo re.',{timeout:30000})
+  // A counterattack against a fork, as in puzzle 89-14B (Qf3 against ...d4 hitting Be3 and Nc3).
+  await page.unroute('**/api/diagnoses')
+  await page.route('**/api/diagnoses',async route=>{
+    const saved=await(await route.fetch()).json()
+    const ev={cp:-600,mate:null,pv:[],san:[],perspective:'w'}
+    saved.evidence.solution={move:'d1f3',san:'Qf3',line:[],kind:'counterattack',reply:'Qxc6+',stopped:{san:'dxe3',before:ev,after:{...ev,cp:230}},
+      fork:{piece:'P',square:'d4',already:true,targets:[{piece:'N',square:'c3'},{piece:'B',square:'e3'}]}}
+    await route.fulfill({json:saved})
+  })
+  await page.reload()
+  await page.getByRole('button',{name:/^Puzzle/}).click()
+  await page.getByRole('button',{name:'Mostra soluzione',exact:true}).click()
+  const third=page.getByRole('region',{name:'Diagnosi dell’errore'})
+  await third.getByLabel('Come valuti la posizione?').selectOption('much_better')
+  await third.getByRole('button',{name:'Non vedo minacce'}).click()
+  await third.getByRole('button',{name:'Confronta e mostra la soluzione'}).click()
+  const solution=third.locator('.diagnosis-solution')
+  await expect(solution).toContainText('La soluzione: contrattacco',{timeout:30000})
+  await expect(solution).toContainText('Il pedone in d4 attaccava insieme il cavallo in c3 e l’alfiere in e3: una forchetta. Qf3 non difende: lascia all’avversario dxe3, ma se lo gioca segue Qxc6+.')
 })
 
 test('a closed puzzle can be retried from the start without recording the moves',async({page,request})=>{

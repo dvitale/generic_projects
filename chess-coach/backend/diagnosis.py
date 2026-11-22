@@ -35,9 +35,11 @@ PROPHYLAXIS_CP = 150
 # The opponent's free move mates or wins at least this much: the solution is a defence first, whatever it also
 # threatens (puzzle 96-22B: f3 parries ...Qg2#, and its follow-up threat sent the hint the wrong way).
 URGENT_CP = 300
-# Version of the solution rules: 2 puts an urgent defence first and counts a threat made illegal as stopped.
-SOLUTION_RULES = 2
-SOLUTIONS = ('forcing', 'quiet_threat', 'prophylaxis', 'improvement')
+# Version of the solution rules: 2 puts an urgent defence first and counts a threat made illegal as stopped; 3 names
+# a fork among the threats and tells a counterattack (the threat stays legal, the answer to it is a bigger threat
+# elsewhere) from a defence (puzzle 89-14B: ...d4 forks Be3 and Nc3, Qf3 answers ...dxe3 with Qxc6+).
+SOLUTION_RULES = 3
+SOLUTIONS = ('forcing', 'quiet_threat', 'counterattack', 'prophylaxis', 'improvement')
 OBSTACLES = ('inconclusive', 'exhausted', 'no_plan', 'calculation', 'danger')
 WINDOW = 30
 UCI = r'^[a-h][1-8][a-h][1-8][qrbn]?$'
@@ -129,6 +131,8 @@ def solution(board, best, threat):
     defence = stops(board, move, after, best, threat)
     if defence and value(best) - value(threat['evaluation']) >= URGENT_CP:
         return {**found, **defence, 'urgent': True}
+    if defence and defence['kind'] == 'counterattack':
+        return {**found, **defence}
     # Moving again after the solution shows what it threatens; the opponent must answer it.
     again = threat_board(after)
     if again is not None:
@@ -158,8 +162,50 @@ def stops(board, move, after, best, threat):
     line = player_view(evaluator.evaluate(after, stopped, nodes=NODES)) if stopped in after.legal_moves else best
     if value(line) - value(threat['evaluation']) < PROPHYLAXIS_CP:
         return None
-    return {'kind': 'prophylaxis', 'stopped': {'san': threat['san'], 'before': threat['evaluation'], 'after': line},
-            'blocked': blocked(board, move)}
+    out = {'kind': 'prophylaxis', 'stopped': {'san': threat['san'], 'before': threat['evaluation'], 'after': line},
+           'blocked': blocked(board, move), 'fork': fork(board, stopped)}
+    reply = answer(after, stopped, line)
+    return {**out, 'kind': 'counterattack', 'reply': reply} if reply else out
+
+
+def answer(after, stopped, line):
+    """The counterattack: the threat is still legal after the solution, and the engine answers it not by taking back on
+    its square but with a check or a capture elsewhere. Its SAN, or None for a defence."""
+    if stopped not in after.legal_moves or len(line['pv']) < 2 or line['pv'][0] != stopped.uci():
+        return None
+    cursor = after.copy(stack=False)
+    cursor.push(stopped)
+    reply = chess.Move.from_uci(line['pv'][1])
+    if reply not in cursor.legal_moves or reply.to_square == stopped.to_square:
+        return None
+    return cursor.san(reply) if cursor.gives_check(reply) or cursor.is_capture(reply) else None
+
+
+FORK_TARGET = 3  # a fork hits two pieces worth at least a minor piece each, or the king
+
+
+def fork(board, stopped):
+    """The opponent's threat as a fork, when its piece attacks two or more of the player's pieces at once: already
+    (a pawn on d4 against Be3 and Nc3, whichever it takes) or after the threat is played. None otherwise."""
+    passed = threat_board(board)
+    if passed is None or stopped not in passed.legal_moves:
+        return None
+    me = board.turn
+
+    def targets(position, square):
+        hit = [s for s in position.attacks(square) if position.color_at(s) == me
+               and explain.value(position.piece_at(s)) >= FORK_TARGET]
+        return sorted(hit, key=lambda s: -explain.value(position.piece_at(s)))
+    now = targets(board, stopped.from_square) if passed.is_capture(stopped) else []
+    later = passed.copy(stack=False)
+    later.push(stopped)
+    square, position, already = (stopped.from_square, board, True) if len(now) >= 2 else (stopped.to_square, later, False)
+    hit = now if already else targets(later, stopped.to_square)
+    if len(hit) < 2:
+        return None
+    return {'piece': board.piece_at(stopped.from_square).symbol().upper(), 'square': chess.square_name(square),
+            'from': chess.square_name(stopped.from_square), 'already': already,
+            'targets': [{'piece': position.piece_at(s).symbol().upper(), 'square': chess.square_name(s)} for s in hit]}
 
 
 def blocked(board, move):
@@ -372,7 +418,29 @@ def candidates(board, found, elo, tempt=None):
 
 HINT_LEVELS = 2
 HINT_TITLES = {'forcing': 'Mossa forzante', 'quiet_threat': 'Mossa tranquilla con una minaccia',
-               'prophylaxis': 'Profilassi', 'improvement': 'Miglioramento di un pezzo'}
+               'counterattack': 'Contrattacco', 'prophylaxis': 'Profilassi', 'improvement': 'Miglioramento di un pezzo'}
+
+
+def listed(items):
+    return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} e {items[-1]}"
+
+
+def fork_text(found, side):
+    """The fork among the opponent's threats in words, or None."""
+    f = found.get('fork')
+    if not f:
+        return None
+    attacker = explain.the(chess.Piece.from_symbol(f['piece']))
+    hit = listed([f"{explain.the(chess.Piece.from_symbol(t['piece']))} in {t['square']}" for t in f['targets']])
+    if f['already']:
+        return f"{attacker[0].upper()}{attacker[1:]} in {f['square']} attacca insieme {hit}: spostandone uno, perdi l’altro."
+    return (f"Se toccasse {explain.articled('al', side)}, {found['stopped']['san']} porterebbe {attacker} in {f['square']} "
+            f"ad attaccare insieme {hit}: una forchetta.")
+
+
+def threat_text(board, found, side):
+    return fork_text(found, side) or (f"Se toccasse {explain.articled('al', side)}, Stockfish giocherebbe "
+                                      f"{idea_line(board, found['stopped'])}.")
 FORCING_NAMES = {'check': 'uno scacco', 'capture': 'una cattura', 'promotion': 'una promozione'}
 
 
@@ -386,6 +454,10 @@ def hints(board, found, tempt=None, choices=None):
     elif kind == 'quiet_threat':
         first = ('Non è uno scacco né una cattura: è una mossa tranquilla che prepara una minaccia, e l’avversario dovrà occuparsene. '
                  'Chiediti: se potessi muovere due volte di fila, che cosa giocheresti?')
+    elif kind == 'counterattack':
+        side = 'il Nero' if board.turn else 'il Bianco'
+        first = (f"{threat_text(board, found, side)} Difendere non basta: cerca una minaccia più forte della sua, uno scacco "
+                 f"o un attacco a un pezzo più importante. Se poi {side} prende, la tua risposta vale più della sua presa.")
     elif kind == 'prophylaxis':
         # The opponent's idea is named at once: guessing it is the point of the method, not of the hint.
         side = 'il Nero' if board.turn else 'il Bianco'
@@ -394,11 +466,11 @@ def hints(board, found, tempt=None, choices=None):
             # A threat this big comes before anything else: name it, and the question that finds it every time.
             threat = 'matto' if mate is not None else 'un guadagno decisivo'
             first = (f"Prima di cercare la tua mossa, guarda quella {explain.articled('del', side)}: minaccia {threat}. "
-                     f"Se toccasse {explain.articled('al', side)}, Stockfish giocherebbe {idea_line(board, found['stopped'])}. "
+                     f"{threat_text(board, found, side)} "
                      'Cerca la mossa che lo impedisce: la domanda «che cosa minaccia?» viene prima di ogni attacco.')
         else:
             first = (f"Non è uno scacco né una cattura: la mossa giusta toglie forza all’idea migliore {explain.articled('del', side)}. "
-                     f"Se toccasse {explain.articled('al', side)}, Stockfish giocherebbe {idea_line(board, found['stopped'])}. "
+                     f"{threat_text(board, found, side)} "
                      'Cerca la mossa che rende quell’idea meno efficace.')
     else:
         first = ('Non c’è un colpo tattico: la mossa giusta migliora un pezzo. '
@@ -410,7 +482,8 @@ def hints(board, found, tempt=None, choices=None):
     if kind == 'prophylaxis' and (cut := found.get('blocked') or blocked(board, move)):
         piece = chess.Piece.from_symbol(cut['piece'].lower() if board.turn else cut['piece'])
         second += f" Il pezzo avversario da frenare è {explain.the(piece)} in {cut['square']}."
-    given = [{'level': 1, 'title': HINT_TITLES[kind], 'text': first}]
+    title = 'Difesa' if kind == 'prophylaxis' and found.get('urgent') else HINT_TITLES[kind]
+    given = [{'level': 1, 'title': title, 'text': first}]
     if tempt:
         given.append({'level': 2, 'title': 'La mossa che tenta', 'text': tempt['text'], 'fen': board.fen(), 'line': tempt['line']})
     if choices:

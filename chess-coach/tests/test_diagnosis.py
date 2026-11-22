@@ -1,3 +1,4 @@
+import json
 import chess
 
 from backend import diagnosis, gaps, main
@@ -145,7 +146,7 @@ def test_hints_for_a_quiet_solution_never_point_to_checks_and_captures(client):
     found = diagnosis.solution_of(board)
     first, second = diagnosis.hints(board, found)
     # Black would mate on the back rank: the threat is named first, as a defence before any attack.
-    assert found['kind'] == 'prophylaxis' and found['urgent'] and first['title'] == 'Profilassi'
+    assert found['kind'] == 'prophylaxis' and found['urgent'] and first['title'] == 'Difesa'
     assert first['text'].startswith('Prima di cercare la tua mossa, guarda quella del Nero: minaccia matto. Se toccasse al Nero, Stockfish giocherebbe 1… Ra1+')
     assert second['squares'] == [chess.square_name(chess.Move.from_uci(found['move']).from_square)] and second['text'].endswith('è il pezzo che muove.')
 
@@ -298,3 +299,42 @@ def test_a_lone_quiet_reply_is_extended_to_a_readable_line():
     short = {'pv': ['b4b7', 'a7a5'], 'san': ['Qxb7', 'a5'], 'cp': -40, 'mate': None}
     longer = diagnosis.evaluator.extend(board, short)
     assert longer['pv'][:2] == ['b4b7', 'a7a5'] and len(longer['pv']) >= 10 and len(longer['san']) == len(longer['pv'])
+
+
+def test_a_fork_answered_by_a_bigger_threat_is_a_counterattack():
+    # Puzzle 89-14B: ...d4 forks Be3 and Nc3, so moving either piece loses the other. Qf3 leaves both en prise:
+    # ...dxe3 (or ...dxc3) runs into Qxc6+, check with the a8 rook behind.
+    board = chess.Board('r1bqk2r/4bpp1/p1n4p/1pN5/3p4/2NPB3/PPP2PPP/R2QR1K1 w kq - 0 14')
+    found = diagnosis.solution_of(board)
+    assert found['san'] == 'Qf3' and found['kind'] == 'counterattack' and found['reply'] == 'Qxc6+'
+    assert found['fork'] == {'piece': 'P', 'square': 'd4', 'from': 'd4', 'already': True,
+                             'targets': [{'piece': 'N', 'square': 'c3'}, {'piece': 'B', 'square': 'e3'}]}
+    first = diagnosis.hints(board, found)[0]
+    assert first['title'] == 'Contrattacco'
+    assert first['text'].startswith('Il pedone in d4 attacca insieme il cavallo in c3 e l’alfiere in e3: spostandone uno, perdi l’altro.')
+    assert 'una minaccia più forte della sua' in first['text']
+
+
+def test_a_defence_against_a_fork_still_to_come_names_it():
+    # Puzzle 90-9B: ...Nxf2 would fork the rooks; e4 lets the queen take back on f2, a defence, not a counterattack.
+    board = chess.Board('rn1qkb1r/pp3ppp/2p1p3/3p4/3P1Bn1/2N5/PPPQPP2/2KR1BNR w kq - 0 9')
+    found = diagnosis.solution_of(board)
+    assert found['kind'] == 'prophylaxis' and found['fork']['square'] == 'f2' and not found['fork']['already']
+    assert {t['square'] for t in found['fork']['targets']} == {'d1', 'h1'}
+    first = diagnosis.hints(board, found)[0]
+    assert first['title'] == 'Difesa' and 'Nxf2 porterebbe il cavallo in f2 ad attaccare insieme la torre in d1 e la torre in h1' in first['text']
+
+
+def test_a_puzzle_classified_as_prophylaxis_by_older_rules_is_classified_again(client):
+    from backend import main
+    fen = 'r1bqk2r/4bpp1/p1n4p/1pN5/3p4/2NPB3/PPP2PPP/R2QR1K1 w kq - 0 14'
+    old = {'move': 'd1f3', 'san': 'Qf3', 'kind': 'prophylaxis', 'rules': 2, 'urgent': True, 'motif': None,
+           'stopped': {'san': 'dxe3'}, 'tempting': {'san': 'Bxd4'}}
+    with main.database() as con:
+        con.execute('INSERT INTO games(id,initial_fen,moves,player_color,elo,title,created_at,analysis,analysis_version,source) VALUES(?,?,?,?,?,?,?,?,?,?)', ('g89', fen, '[]', 'w', 1500, 'Test', main.now(), None, None, 'pgn'))
+        con.execute('INSERT INTO exercises(id,game_id,ply,initial_fen,history,theme,best_move,loss,due_at,solution) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                    ('ex89', 'g89', 0, fen, '[]', 'Conseguenze tattiche', 'd1f3', 500, main.now(), json.dumps(old)))
+        row = dict(con.execute('SELECT * FROM exercises WHERE id=?', ('ex89',)).fetchone())
+    found = main.exercise_solution(row)
+    assert found['kind'] == 'counterattack' and found['rules'] == diagnosis.SOLUTION_RULES and 'urgent' in found
+    assert found['tempting'] == {'san': 'Bxd4'} and found['fork']['square'] == 'd4'

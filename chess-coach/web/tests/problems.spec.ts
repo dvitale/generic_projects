@@ -67,7 +67,7 @@ test('Problems from real games: rating bands, solving, mistakes and the Maia est
   const summary=await (await page.request.get('/api/diagnoses/summary')).json()
   expect(summary.total).toBe(1)
   expect(summary.recent.counts.rejected_solution).toBe(1)
-  expect(summary.recent.solutions).toEqual({forcing:0,quiet_threat:0,prophylaxis:0,improvement:0})
+  expect(summary.recent.solutions).toEqual({forcing:0,quiet_threat:0,counterattack:0,prophylaxis:0,improvement:0})
   // From the solution, a game against Maia starts where the solver had to move.
   await page.getByRole('button',{name:/^Gioca da qui col (Bianco|Nero)$/}).click()
   await expect(page.getByRole('button',{name:'Abbandona partita'})).toBeVisible()

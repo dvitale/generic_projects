@@ -1347,7 +1347,7 @@ def exercise_solution(row):
     """The kind of solution of a puzzle, classified once per exercise; the endgame flag and the motif feed the gap analysis.
     Solutions stored before the motif existed get it on the next read, without asking Stockfish again."""
     found = json.loads(row["solution"]) if row.get("solution") else None
-    stale = bool(found) and found.get("rules", 1) < diagnosis.SOLUTION_RULES and found.get("kind") in ("quiet_threat", "improvement")
+    stale = bool(found) and found.get("rules", 1) < diagnosis.SOLUTION_RULES and found.get("kind") in ("quiet_threat", "improvement", "prophylaxis")
     if found and "motif" in found and not stale:
         return found
     board = reconstruct(row["initial_fen"], json.loads(row["history"]))
@@ -1355,7 +1355,7 @@ def exercise_solution(row):
         # Only these kinds can change with the newer rules: the kind's evidence is replaced, the rest is kept.
         fresh = diagnosis.solution_of(board)
         if fresh:
-            kept = {k: v for k, v in found.items() if k not in ("kind", "threat", "stopped", "blocked", "facts", "forcing", "urgent")}
+            kept = {k: v for k, v in found.items() if k not in ("kind", "threat", "stopped", "blocked", "facts", "forcing", "urgent", "fork", "reply")}
             found = {**kept, **fresh}
     if found is None:
         found = diagnosis.solution_of(board)

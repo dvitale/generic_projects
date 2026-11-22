@@ -10,7 +10,8 @@ export type DiagnosisKind='puzzle'|'problem'|'prevention'
 type Move={uci:string;san:string}
 type Context={existing:Diagnosis|null;fen?:string;color?:Color;playerMoves?:Move[];tried?:Move[];threatFen?:string|null;threatMoves?:Move[]}
 type Answer={assessment:string;confidence:string;fearedLost:boolean;threat:string|null;candidate:string|null;candidateReason:string|null;obstacle?:string|null;note:string}
-type Solution={kind:'forcing'|'quiet_threat'|'prophylaxis'|'improvement';san:string;line:string[];gain:{ply:number;san:string[]}|null;forcing?:string[];
+type Fork={piece:string;square:string;already:boolean;targets:{piece:string;square:string}[]}
+type Solution={kind:'forcing'|'quiet_threat'|'counterattack'|'prophylaxis'|'improvement';reply?:string|null;fork?:Fork|null;san:string;line:string[];gain:{ply:number;san:string[]}|null;forcing?:string[];
   threat?:{san:string;evaluation:Evaluation};stopped?:{san:string;before:Evaluation;after:Evaluation};blocked?:{piece:string;square:string;lost:string[];near:string[];king:boolean}|null;facts?:{piece:string;reach:[number,number];openRooks:string[]|null;center:string[]|null}}
 type Evidence={best:Evaluation;engineBand:string;bandGap:number;tried?:string[];
   threat:{real:boolean;evaluation:Evaluation;san:string|null}|null;
@@ -33,12 +34,16 @@ const obstacles=[['inconclusive','Le candidate erano inconcludenti: niente scacc
 export const solutionLabels:Record<Solution['kind'],{title:string;practice:string}>={
   forcing:{title:'Soluzione forzante',practice:'Prima di valutare le mosse tranquille elenca tutti gli scacchi, le catture e le promozioni, anche quelli che sembrano perdere materiale, e gioca ciascuno fino alla risposta forzata.'},
   quiet_threat:{title:'Mossa tranquilla con una minaccia',practice:'Quando nessuna mossa forzante funziona, chiediti: quale mossa mi darebbe uno scacco, una cattura o un matto alla mossa successiva? Una minaccia che l’avversario deve parare vale quanto una mossa forzante.'},
+  counterattack:{title:'Contrattacco',practice:'Quando l’avversario attacca due pezzi insieme, o minaccia una presa che non riesci a parare, non cercare solo la difesa: cerca una minaccia più forte della sua, uno scacco o un attacco a un pezzo più importante. Se lui prende, la tua risposta arriva prima e vale di più.'},
   prophylaxis:{title:'Profilassi',practice:'Quando sei in vantaggio e nulla sembra funzionare, chiediti cosa giocherebbe l’avversario se toccasse a lui, e impediscilo: spesso l’unico modo di perdere il vantaggio è il suo controgioco.'},
   improvement:{title:'Miglioramento posizionale',practice:'Senza tattiche immediate, cerca il tuo pezzo peggiore e chiediti dove sarebbe più attivo; confronta le candidate guardando la posizione dopo 3–4 mosse, non dopo la prima.'},
 }
 const lineOf:Record<string,string>={B:'dell’alfiere',R:'della torre',Q:'della donna'}
 const listSquares=(q:string[])=>q.length>1?`${q.slice(0,-1).join(', ')} e ${q.at(-1)}`:q[0]
 const pieceNames:Record<string,string>={K:'il re',Q:'la donna',R:'la torre',B:'l’alfiere',N:'il cavallo',P:'il pedone'}
+const listed=(q:string[])=>q.length>1?`${q.slice(0,-1).join(', ')} e ${q.at(-1)}`:q[0]
+// The opponent's threat as a fork, in words: what the solution had to answer.
+const forkText=(f?:Fork|null)=>f?`${(pieceNames[f.piece]??'il pezzo').replace(/^./,c=>c.toUpperCase())} in ${f.square} ${f.already?'attaccava':'avrebbe attaccato'} insieme ${listed(f.targets.map(t=>`${pieceNames[t.piece]??'un pezzo'} in ${t.square}`))}: una forchetta. `:''
 const bandLabel=(id:string)=>bands.find(b=>b[0]===id)?.[1]??id
 
 
@@ -66,7 +71,8 @@ function describeSolution(d:Diagnosis,s:Solution,color:Color){
   switch(s.kind){
     case 'forcing':text=`${s.san} è ${s.forcing?.includes('check')?'uno scacco':s.forcing?.includes('capture')?'una cattura':'una promozione'}: una mossa forzante.${gain}`;break
     case 'quiet_threat':text=`${s.san} non dà scacco e non cattura, ma minaccia ${s.threat!.san} (${objectiveScore(s.threat!.evaluation,color)} se l’avversario non reagisse): l’avversario deve rispondere a quella minaccia.${gain}`;break
-    case 'prophylaxis':text=`${s.san} toglie all’avversario ${s.stopped!.san}: con una mossa libera la valutazione passerebbe a ${objectiveScore(s.stopped!.before,color)}, dopo ${s.san} resta ${objectiveScore(s.stopped!.after,color)}.${s.blocked?` Il perché sulla scacchiera: ${s.san} chiude la linea ${lineOf[s.blocked.piece]??'del pezzo'} in ${s.blocked.square}, che non arriva più a ${listSquares(s.blocked.lost)}${s.blocked.king?', accanto al tuo re':''}.`:''}${gain}`;break
+    case 'counterattack':text=`${forkText(s.fork)}${s.san} non difende: lascia all’avversario ${s.stopped!.san}, ma se lo gioca segue ${s.reply}. Con una mossa libera la valutazione passerebbe a ${objectiveScore(s.stopped!.before,color)}, dopo ${s.san} resta ${objectiveScore(s.stopped!.after,color)}.${gain}`;break
+    case 'prophylaxis':text=`${forkText(s.fork)}`+`${s.san} toglie all’avversario ${s.stopped!.san}: con una mossa libera la valutazione passerebbe a ${objectiveScore(s.stopped!.before,color)}, dopo ${s.san} resta ${objectiveScore(s.stopped!.after,color)}.${s.blocked?` Il perché sulla scacchiera: ${s.san} chiude la linea ${lineOf[s.blocked.piece]??'del pezzo'} in ${s.blocked.square}, che non arriva più a ${listSquares(s.blocked.lost)}${s.blocked.king?', accanto al tuo re':''}.`:''}${gain}`;break
     case 'improvement':{const f=s.facts!,more=[f.reach[1]-f.reach[0]>=3?`la portata dei tuoi pezzi passa da ${f.reach[0]} a ${f.reach[1]} case`:'',f.openRooks?.length?`torre su colonna aperta (${f.openRooks.join(', ')})`:'',f.center?.length?`controllo del centro (${f.center.join(', ')})`:''].filter(Boolean)
       text=`${s.san} sposta ${pieceNames[f.piece]??'un pezzo'} senza scacchi, catture o minacce immediate${more.length?`: ${more.join('; ')}`:''}.${gain||` Nella variante di Stockfish (${s.line.slice(0,6).join(' ')}) non c’è guadagno di materiale a breve: il vantaggio è nella posizione.`}`}
   }
@@ -77,6 +83,7 @@ function describeSolution(d:Diagnosis,s:Solution,color:Color){
   // Every candidate failed: the solution was not on the list, so the list needs a question it lacked.
   if(d.answer.obstacle==='exhausted'&&d.search==='missed_solution')
     text+=` Avevi provato tutte le candidate che vedevi${tried.length?` (${sanList(tried)})`:''}: la soluzione non era nella tua lista. `+(s.kind==='forcing'?'Era una mossa forzante che non avevi considerato: rifai il giro di scacchi, catture e minacce, anche quelle che sembrano sacrifici.'
+      :s.kind==='counterattack'?'Era un contrattacco: quando non puoi salvare tutto, cerca una minaccia più forte di quella dell’avversario.'
       :s.kind==='prophylaxis'?'Era una difesa: quando nessun attacco funziona, chiediti prima che cosa minaccia l’avversario.'
       :'Era una mossa tranquilla: quando nessuna mossa diretta funziona, cerca quella che migliora un pezzo o prepara una minaccia.')
   return text
