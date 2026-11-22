@@ -6,6 +6,7 @@ import chess
 
 from .engine import capped, evaluator, review_loss
 from .insights import material
+from .maia import maia
 from .mistakes import accepted
 
 PLIES = 6  # three moves of the solver, each answered by the opponent
@@ -15,7 +16,10 @@ LOSS = 2  # pawns the wrong move must lose against the solution: a piece for a p
 QUIET = 4  # half-moves a capture sequence may run past the horizon, so the count never stops mid-exchange
 CANDIDATES = 5  # the solution and the strongest alternatives, in one MultiPV search
 NODES = 150000
-VERSION = 1
+VERSION = 2  # 2: the wrong answers are the moves Maia expects at the player's rating, with the game move
+TRY_SHARE = 0.10  # a move Maia gives at least this share is one a player of the rating would really try
+TRIES = 4
+MAIA_ELO = (600, 2600)
 WINNING = 200  # a try keeping at least two pawns is still winning, whatever the engine prefers at depth
 CLOSE = 150  # otherwise it may give up at most a pawn and a half on the engine scale
 
@@ -53,8 +57,81 @@ def better(good, bad):
     return bad['mate'] is None and good['gain'] - bad['gain'] >= LOSS
 
 
-def verdict(board, choices=None, played=None):
-    """The clarity of the position as a puzzle. kind is 'mate' or 'material' (what the solution wins) or 'defence'
+def likely(board, elo):
+    """The moves a player of this rating would try (Maia, share at least TRY_SHARE), most likely first; [] without Maia."""
+    if elo is None or not maia.available():
+        return []
+    elo = min(max(int(elo), MAIA_ELO[0]), MAIA_ELO[1])
+    try:
+        moves = maia.predict(board.fen(), elo, elo)['moves']
+    except Exception:
+        return []
+    return [(m['uci'], m['probability']) for m in moves[:TRIES] if m['probability'] >= TRY_SHARE]
+
+
+def kind(good, bad):
+    """What a puzzle teaches when the solution is concretely better than bad: 'mate', 'material', 'defence' or None."""
+    if better(good, bad) and good['mate'] is not None and good['mate'] > 0:
+        return 'mate'
+    if better(good, bad) and good['gain'] >= GAIN:
+        return 'material'
+    # Neither a mate nor a won piece: clear only as the defence against what the wrong move loses.
+    return 'defence' if better(good, bad) and (bad['gain'] <= -LOSS or bad['mate'] is not None) else None
+
+
+def loses(good, bad):
+    """Whether a try gives away material the solution keeps: at least LOSS pawns, the solution at least a pawn better.
+    Weaker than kind, which makes a puzzle: the solution may still be a pawn short at the horizon, about to win it
+    back (puzzle 90-9B: e4 dxe4 is regained by Nxe4, f3 loses the exchange to ...Nf2)."""
+    return bad['mate'] is None and bad['gain'] <= -LOSS and good['gain'] - bad['gain'] >= 1
+
+
+def tried(board, played, elo):
+    """The verdict from the wrong answers a player would really give: the game move and Maia's likely moves. Each is
+    'accepted' (as good as the solution), 'stands' (rejected by the engine only at depth: accepted in the puzzle as well,
+    see stands) or 'falls' (concretely worse within three moves). The puzzle is clear when one of them falls: there is
+    a trap the player walks into. None without Maia."""
+    tries = likely(board, elo)
+    if not tries:
+        return None
+    best = evaluator.evaluate(board, nodes=NODES)
+    out = {'v': VERSION, 'kind': 'unclear'}
+    if not best['pv']:
+        return out
+    out['san'], top = best['san'][0], best['pv'][0]
+    moves = ([(played, None)] if played and chess.Move.from_uci(played) in board.legal_moves else []) + tries
+    good, seen, found = None, set(), []
+    for uci, share in moves:
+        if uci == top or uci in seen:
+            continue
+        seen.add(uci)
+        move = chess.Move.from_uci(uci)
+        actual = evaluator.evaluate(board, move, nodes=NODES)
+        item = {'uci': uci, 'san': board.san(move), 'share': share and round(share, 2), 'game': uci == played}
+        if not actual['pv'] or accepted(best, actual):
+            found.append({**item, 'status': 'accepted'})
+            continue
+        good = good or outcome(board, best)
+        bad = outcome(board, actual)
+        what = kind(good, bad)
+        found.append({**item, **bad, 'status': 'falls' if what else 'stands', 'teaches': what})
+    out['tries'] = found
+    trap = next((t for t in found if t.get('teaches')), None)
+    if trap is None:
+        return {**out, 'reason': 'stands'}
+    return {**out, 'kind': trap['teaches'], 'solution': good,
+            'wrong': {k: trap[k] for k in ('mate', 'gain', 'line', 'san')}}
+
+
+def verdict(board, choices=None, played=None, elo=None):
+    """The clarity of the position as a puzzle for a player of rating elo (see tried and strongest)."""
+    if choices is None and (found := tried(board, played, elo)) is not None:
+        return found
+    return strongest(board, choices, played)
+
+
+def strongest(board, choices=None, played=None):
+    """Without Maia: the clarity of the position as a puzzle. kind is 'mate' or 'material' (what the solution wins) or 'defence'
     (the solution only saves what the strongest rejected move loses), with the two lines; 'unclear' otherwise, also
     when every strong move is accepted and the game move (played, a uci) is not refuted concretely either: then the
     puzzle has no concrete wrong answer to learn from."""
@@ -73,14 +150,8 @@ def verdict(board, choices=None, played=None):
         return {**out, 'reason': 'accepted'}
     good, bad = outcome(board, best), outcome(board, wrong)
     out.update(solution=good, wrong={**bad, 'san': wrong['san'][0]})
-    if not better(good, bad):
-        return out
-    if good['mate'] is not None and good['mate'] > 0:
-        return {**out, 'kind': 'mate'}
-    if good['gain'] >= GAIN:
-        return {**out, 'kind': 'material'}
-    # Neither a mate nor a won piece: clear only as the defence against what the wrong move loses.
-    return {**out, 'kind': 'defence'} if bad['gain'] <= -LOSS or bad['mate'] is not None else out
+    what = kind(good, bad)
+    return {**out, 'kind': what} if what else out
 
 
 def stands(board, best, actual):
@@ -92,13 +163,14 @@ def stands(board, best, actual):
         return False
     if capped(actual) < WINNING and review_loss(best, actual) >= CLOSE:
         return False
-    return not better(outcome(board, best), outcome(board, actual))
+    good, bad = outcome(board, best), outcome(board, actual)
+    return kind(good, bad) is None and not loses(good, bad)
 
 
-def judge(board, played=None):
+def judge(board, played=None, elo=None):
     """The verdict, or None when the engine fails on the position: such a position never becomes a puzzle."""
     try:
-        return verdict(board, played=played)
+        return verdict(board, played=played, elo=elo)
     except Exception:
         return None
 

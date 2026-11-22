@@ -63,7 +63,7 @@ def test_puzzles_stored_before_the_rule_are_judged_once_and_the_unclear_ones_lea
 
 def test_game_analysis_makes_a_puzzle_only_of_a_clear_position(client, monkeypatch):
     seen = []
-    def judged(board, played=None):  # clarity.judge
+    def judged(board, played=None, elo=None):  # clarity.judge
         seen.append(played)
         return {'v': clarity.VERSION, 'kind': 'unclear'}
     monkeypatch.setattr(clarity, 'judge', judged)
@@ -106,3 +106,27 @@ def test_an_attempt_that_stands_solves_the_puzzle_and_names_the_engine_move(clie
     result = client.post('/api/exercises/ex/attempts', json={'move': 'g6f7', 'session_id': s['id'], 'version': 0}).json()
     assert result['success'] and result['closed'] and result['alternative'] == 'Qg7#'
     assert 'non perde nulla' in result['message']
+
+
+def maia_says(monkeypatch, moves):
+    monkeypatch.setattr(clarity.maia, 'available', lambda: True)
+    monkeypatch.setattr(clarity.maia, 'predict', lambda fen, a, b: {'moves': [{'uci': u, 'probability': p} for u, p in moves]})
+
+
+def test_the_wrong_answers_are_the_moves_a_player_of_the_rating_would_try(monkeypatch):
+    # Puzzle 90-9B at 1145, as Maia predicts it: Nh3 guards f2, Bg3 loses only at depth, f3 lets ...Nf2 fork the rooks.
+    maia_says(monkeypatch, [('g1h3', .24), ('f4g3', .2), ('f2f3', .15), ('e2e3', .09)])
+    found = clarity.verdict(chess.Board(PUZZLE_90_9B), elo=1145)
+    statuses = {t['san']: t['status'] for t in found['tries']}
+    assert found['kind'] == 'defence' and found['wrong']['san'] == 'f3' and statuses['f3'] == 'falls'
+    assert {statuses['Nh3'], statuses['Bg3']} <= {'accepted', 'stands'} and 'e3' not in statuses
+    # When nothing a player would try walks into a trap, there is nothing to learn.
+    maia_says(monkeypatch, [('g1h3', .24), ('f4g3', .2)])
+    found = clarity.verdict(chess.Board(PUZZLE_90_9B), elo=1145)
+    assert found['kind'] == 'unclear' and found['reason'] == 'stands'
+
+
+def test_the_game_move_is_always_one_of_the_tries(monkeypatch):
+    maia_says(monkeypatch, [('e3d3', .5), ('e3e4', .2)])
+    found = clarity.verdict(chess.Board('k7/8/8/8/3p4/4Q3/8/7K w - - 0 1'), played='h1g1', elo=1500)
+    assert found['kind'] == 'defence' and found['wrong']['san'] == 'Kg1' and found['tries'][0]['game']

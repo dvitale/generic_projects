@@ -1071,7 +1071,9 @@ def analyze_game(job_id, snapshot):
                     "createdAt": now(), "version": len(moves), "source": snapshot["source"], "note": "Analisi a budget limitato. Temi indicativi, non diagnosi definitive."}
         # Only a position whose point shows within three moves becomes a puzzle (backend/clarity.py). Judged before
         # the write transaction: the searches take seconds.
-        verdicts = {item['ply']: clarity.judge(reconstruct(snapshot['initial_fen'], moves[:item['ply']]), played=item['played'])
+        with database() as con:
+            rating = problems.current_rating(con)[0]
+        verdicts = {item['ply']: clarity.judge(reconstruct(snapshot['initial_fen'], moves[:item['ply']]), played=item['played'], elo=rating)
                     for item in (analysis['critical'] if snapshot['source'] != 'stockfish' else [])
                     if item["best"]["pv"] and puzzle_worthy(item)}
         with database() as con:
@@ -1179,21 +1181,23 @@ def retire_obsolete_exercises(con):
 
 
 def judge_puzzle_clarity():
-    """Puzzles in rotation not yet judged by the current clarity rule are judged once, on the analysis worker; those
-    whose point does not show within three moves leave the rotation (retired = 'unclear')."""
+    """Puzzles in rotation, or left out by an older clarity rule, not yet judged by the current one are judged once, on
+    the analysis worker; those whose point does not show within three moves leave the rotation (retired = 'unclear'),
+    those that pass now come back."""
     with database() as con:
+        rating = problems.current_rating(con)[0]
         rows = [dict(r) for r in con.execute('''SELECT e.id,e.initial_fen,e.history,e.ply,g.moves FROM exercises e
-            JOIN games g ON g.id=e.game_id WHERE e.retired IS NULL
+            JOIN games g ON g.id=e.game_id WHERE (e.retired IS NULL OR e.retired='unclear')
             AND (e.clarity IS NULL OR json_extract(e.clarity,'$.v') IS NOT ?)''', (clarity.VERSION,))]
     for row in rows:
         history, game = json.loads(row['history']), json.loads(row['moves'])
         # The game move is the known wrong answer, while the game still has the same moves up to the puzzle.
         played = game[row['ply']] if len(game) > row['ply'] and game[:row['ply']] == history else None
-        found = clarity.judge(reconstruct(row['initial_fen'], history), played=played)
+        found = clarity.judge(reconstruct(row['initial_fen'], history), played=played, elo=rating)
         if found is None:
             continue
         with database() as con:
-            con.execute("UPDATE exercises SET clarity=?,retired=CASE WHEN ? THEN NULL ELSE 'unclear' END WHERE id=? AND retired IS NULL",
+            con.execute("UPDATE exercises SET clarity=?,retired=CASE WHEN ? THEN NULL ELSE 'unclear' END WHERE id=? AND (retired IS NULL OR retired='unclear')",
                         (json.dumps(found), clarity.clear(found), row['id']))
 
 
