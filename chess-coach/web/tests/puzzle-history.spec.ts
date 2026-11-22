@@ -29,7 +29,8 @@ test('a wrong move played again in a later session is named in the puzzle and li
   await page.locator('[data-square="g6"]').click();await page.locator('[data-square="g8"]').click()
   const note=feedback.locator('.puzzle-repeated')
   await expect(note).toContainText('Avevi giocato Qg8+ in questa posizione anche il',{timeout:30000})
-  await note.getByText('Mostra la risposta che la confuta').click()
+  // An idea already refuted: the refutation is open at once, no click needed.
+  await expect(note.locator('details')).toHaveAttribute('open','')
   await expect(note.locator('.variation')).toContainText('Qg8+ Kxg8')
   // The refuting line also replays on a board, starting from the puzzle position.
   await note.getByRole('button',{name:'Mostra',exact:true}).click()

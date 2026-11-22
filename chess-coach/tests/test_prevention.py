@@ -1,7 +1,8 @@
 import json
+from datetime import datetime, timedelta, timezone
 import chess
 import pytest
-from backend import main, prevention
+from backend import main, prevention, problems
 from test_coach import client, wait_analysis
 
 FEN='r6k/8/5KQ1/8/8/8/8/8 w - - 0 1'
@@ -217,9 +218,9 @@ def test_real_maia_marks_the_hanging_queen_as_a_lapse_and_the_catalog_hides_othe
     _, p = seed(client)
     with main.database() as con:
         reach = json.loads(con.execute('SELECT reach FROM prevention_positions WHERE id=?', (p['id'],)).fetchone()[0])
-    assert reach['status'] == 'lapse' and reach['elementary'] and reach['blunderProbability'] < 0.25 and reach['level'] == 1500
+    assert reach['status'] == 'lapse' and reach['elementary'] and reach['blunderProbability'] < 0.25 and reach['level'] == problems.START_RATING  # the player's rating, not the bot's
     catalog = client.get('/api/prevention').json()
-    assert catalog['reach'] | {'description': ''} == {'lapse': 1, 'typical': 0, 'complex': 0, 'pending': 0, 'available': True, 'description': ''}
+    assert catalog['reach'] | {'description': ''} == {'lapse': 1, 'typical': 0, 'complex': 0, 'pending': 0, 'inPuzzles': 0, 'available': True, 'description': ''}
     with main.database() as con:
         con.execute("UPDATE prevention_positions SET reach_status='typical' WHERE id=?", (p['id'],))
     catalog = client.get('/api/prevention').json()
@@ -238,8 +239,46 @@ def test_positions_left_to_puzzle_leave_the_training_plan_and_the_game_pack(clie
     assert p['id'] in plan()
     with main.database() as con:
         con.execute("UPDATE prevention_positions SET reach_status='complex' WHERE id=?", (p['id'],))
-        listed = con.execute('SELECT count(*) FROM prevention_positions WHERE ' + prevention.training_schedule.PREVENTION_LISTED.format(''))
+        listed = con.execute('SELECT count(*) FROM prevention_positions WHERE ' + prevention.training_schedule.PREVENTION_LISTED.format('prevention_positions.'))
         assert listed.fetchone()[0] == 0
     assert p['id'] not in plan()
     pack = client.get(f"/api/study/games/{game['id']}/pack")
     assert pack.status_code != 200 or p['id'] not in pack.text
+
+
+def test_a_position_that_is_a_puzzle_in_rotation_is_trained_there_only(client):
+    game,p=seed(client)
+    # The blunder is a puzzle too: once started there, the position leaves the prevention until the puzzle is learnt.
+    with main.database() as con:
+        ex=con.execute('SELECT id FROM exercises WHERE game_id=?',(game['id'],)).fetchone()[0]
+        con.execute("INSERT INTO attempts(exercise_id,move,success,assisted,created_at) VALUES(?,'g6g8',0,0,?)",(ex,main.now()))
+    catalog=client.get('/api/prevention').json()
+    assert catalog['positions']==[] and catalog['reach']['inPuzzles']==1
+    assert p['id'] not in json.dumps(client.get('/api/training-plan').json())
+    with main.database() as con:
+        con.execute("UPDATE exercises SET retired='mastered' WHERE id=?",(ex,))
+    assert [x['id'] for x in client.get('/api/prevention').json()['positions']]==[p['id']]
+
+
+def test_the_blunder_of_the_game_played_again_is_a_habit_and_comes_back_within_a_day(client):
+    _,p=seed(client)
+    s=session(client,p)
+    first=attempt(client,p,s,'g6g8').json()
+    assert first['habit'] is None and 'stessa mossa della partita' in first['message']
+    client.post(f"/api/prevention/{p['id']}/reveal",json={'session_id':s['id'],'version':first['version']})
+    s=session(client,p)
+    again=attempt(client,p,s,'g6g8').json()
+    assert again['habit']['sessions']==1 and 'abitudine' in again['message']
+    client.post(f"/api/prevention/{p['id']}/reveal",json={'session_id':s['id'],'version':again['version']})
+    # Solved at a later review, the position still comes back within a day while the habit is among the last sessions.
+    with main.database() as con:
+        con.execute("UPDATE prevention_positions SET streak=5,due_at='2000-01-01T00:00:00+00:00' WHERE id=?", (p['id'],))
+        con.execute("DELETE FROM training_memory WHERE kind='prevention'")
+    s=session(client,p)
+    assert s['exposure']=='review'
+    good=attempt(client,p,s,'g6h5').json()
+    assert good['success'] and good['scheduled']
+    with main.database() as con:
+        row=con.execute('SELECT streak,due_at FROM prevention_positions WHERE id=?',(p['id'],)).fetchone()
+    assert row['streak']==prevention.HABIT_STAGE
+    assert datetime.fromisoformat(row['due_at'])-datetime.now(timezone.utc)<=timedelta(hours=24)

@@ -15,7 +15,7 @@ import {objectiveScore} from './evalText'
 import ScoreNote from './ScoreNote'
 
 interface Position {id:string;gameId:string;title:string;gameNumber?:number|null;gameCreatedAt?:string;ply:number;fen:string;turn:Color;moveNumber:number;legalMoves:string[];dueAt:string;streak:number}
-interface Reach {lapse:number;typical:number;complex:number;pending:number;available:boolean;description:string}
+interface Reach {lapse:number;typical:number;complex:number;pending:number;inPuzzles?:number;available:boolean;description:string}
 interface Catalog {positions:Position[];stats:{firstAttempts:number;firstSuccesses:number};analyzedGames:number;reach:Reach;rule:{description:string}}
 interface Session {id:string;version:number;exposure:string;excluded?:boolean;message?:string}
 interface Result {success:boolean;assisted:boolean;closed:boolean;version:number;firstTry:boolean;move:string;san:string;actual:Evaluation;example:Evaluation|null;original:{move:string;san:string;evaluation:Evaluation}|null;message:string;insight?:Insight}
@@ -95,7 +95,8 @@ export default function BlunderPrevention({onArchive,onReview,onPlayMistake,onPl
   if(board&&displayedMove)board.move({from:displayedMove.slice(0,2),to:displayedMove.slice(2,4),promotion:displayedMove[4]})
   const reachNote=catalog?.reach&&<InfoNote summary="Solo abbagli, non lacune"><p>{catalog.reach.description}</p>
         {catalog.reach.available?<p>Escluse: <strong>{catalog.reach.typical}</strong> {catalog.reach.typical===1?'errore tipico':'errori tipici'} del livello e <strong>{catalog.reach.complex}</strong> {catalog.reach.complex===1?'confutazione':'confutazioni'} da calcolare: si allenano meglio nei Puzzle.{catalog.reach.pending>0&&` ${catalog.reach.pending} ancora da valutare, per ora incluse.`}</p>
-        :<p>Maia sul server non è disponibile: tutte le posizioni restano incluse.</p>}</InfoNote>
+        :<p>Maia sul server non è disponibile: tutte le posizioni restano incluse.</p>}
+        {!!catalog.reach.inPuzzles&&<p className="prevention-in-puzzles">Altre <strong>{catalog.reach.inPuzzles}</strong> {catalog.reach.inPuzzles===1?'posizione è':'posizioni sono'} già nei Puzzle, che chiedono di più che evitare il blunder: le alleni lì, con una regola sola, e tornano qui quando il puzzle esce dalla rotazione.</p>}</InfoNote>
   return <div className="prevention">
     {error&&<div className="alert" role="alert">{error}<button disabled={busy} onClick={()=>position?void open(position):void refresh().catch(e=>setError(e.message))}>Riprova</button></div>}
     {notice&&<div className="notice" role="status">{notice}</div>}

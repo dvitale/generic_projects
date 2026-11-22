@@ -82,3 +82,36 @@ def test_scheduled_exercise_opens_beyond_catalog_limit(client):
     assert detail.status_code==200 and detail.json()['gameId']=='seed'
     assert 'g6g7' in detail.json()['legalMoves']
     assert client.get('/api/exercises/missing').status_code==404
+
+
+def test_the_plan_shares_the_day_between_puzzles_and_the_blunder_prevention(client):
+    from test_prevention import seed
+    game,position=seed(client)
+    seed_exercise()
+    with main.database() as con:
+        row=con.execute("SELECT * FROM exercises WHERE id='ex'").fetchone()
+        for i in range(10):
+            con.execute('INSERT INTO exercises(id,game_id,ply,initial_fen,history,theme,best_move,loss,due_at,streak) VALUES(?,?,?,?,?,?,?,?,?,1)',
+                        (f'old{i}','seed',i+1,row['initial_fen'],'[]','Test','g6g7',1000,'2000-01-01T00:00:00+00:00'))
+    queue=client.get('/api/training-plan').json()['queue']
+    # Ten puzzles waiting since long ago no longer fill the whole day.
+    assert len(queue)==7 and position['id'] in {q['id'] for q in queue}
+    assert sum(q['kind']=='puzzle' for q in queue)==6
+
+
+def test_due_reviews_are_offered_a_few_a_day_the_least_recently_shown_first(client,monkeypatch):
+    monkeypatch.delenv('CHESS_COACH_REVIEW_LIMIT')
+    monkeypatch.setattr(schedule,'REVIEW_LIMIT',3)
+    seed_exercise()
+    with main.database() as con:
+        row=con.execute("SELECT * FROM exercises WHERE id='ex'").fetchone()
+        for i in range(5):
+            con.execute('INSERT INTO exercises(id,game_id,ply,initial_fen,history,theme,best_move,loss,due_at,last_shown_at) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                        (f'r{i}','seed',i+1,row['initial_fen'],'[]','Test','g6g7',1000,'2000-01-01T00:00:00+00:00',f'2001-01-0{i+1}T00:00:00+00:00'))
+            con.execute("INSERT INTO attempts(exercise_id,move,success,assisted,created_at) VALUES(?,?,0,0,'2001-01-01T00:00:00+00:00')",(f'r{i}','g6g8'))
+    listed=lambda:{e['id'] for e in client.get('/api/exercises').json()}
+    assert {'r0','r1','r2'}<=listed() and not {'r3','r4'}&listed()
+    assert client.get('/api/profile').json()['reviewsPostponed']==2
+    # A puzzle opened today stays in the list, beyond the daily share.
+    client.post('/api/exercises/r4/sessions')
+    assert {'r0','r1','r2','r4'}<=listed() and 'r3' not in listed()

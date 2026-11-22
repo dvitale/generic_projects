@@ -12,6 +12,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(main, 'DB_PATH', tmp_path / 'coach.sqlite3')
     # Tests create many puzzles: no daily release limit unless a test sets one.
     monkeypatch.setenv('CHESS_COACH_NEW_PUZZLE_LIMIT', '1000')
+    monkeypatch.setenv('CHESS_COACH_REVIEW_LIMIT', '1000')
     with TestClient(main.app) as c:
         yield c
 
@@ -143,7 +144,7 @@ def test_drill_budget_and_only_new_decisions_analyzed(client):
 def every_position_clear(monkeypatch):
     """The game of a test becomes puzzles whatever backend/clarity.py would say: the test is about something else."""
     from backend import clarity
-    monkeypatch.setattr(clarity, 'judge', lambda board, played=None, elo=None: {'v': clarity.VERSION, 'kind': 'material'})
+    monkeypatch.setattr(clarity, 'judge', lambda board, played=None, elo=None, **_: {'v': clarity.VERSION, 'kind': 'material'})
 
 
 def test_import_analysis_and_personal_drill(client, monkeypatch):

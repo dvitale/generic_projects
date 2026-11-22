@@ -734,7 +734,7 @@ def install(app, database, find_game, now, lock):
         with database() as con:
             row, start = analysed(con, game_id)
             exercises = {r['ply']: r['exercise_id'] for r in con.execute('SELECT exercise_id,ply FROM exercise_sources WHERE game_id=?', (game_id,))}
-            positions = {r['ply']: r['id'] for r in con.execute('SELECT id,ply FROM prevention_positions WHERE game_id=? AND '+training_schedule.PREVENTION_LISTED.format(''), (game_id,))}
+            positions = {r['ply']: r['id'] for r in con.execute('SELECT id,ply FROM prevention_positions WHERE game_id=? AND '+training_schedule.PREVENTION_LISTED.format('prevention_positions.'), (game_id,))}
             cards = {}
             for r in con.execute('SELECT ply FROM study_cards WHERE game_id=? AND archived=0', (game_id,)):
                 cards[r['ply']] = cards.get(r['ply'], 0) + 1

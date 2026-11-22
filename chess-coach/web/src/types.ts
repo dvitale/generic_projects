@@ -13,4 +13,4 @@ export interface Attempt { firstTry?:boolean; scheduled?:boolean; success: boole
 export interface Practice { success:boolean; san:string }
 export interface PuzzleSession {id:string; version:number; exposure:string}
 export interface PuzzleHint {level:number; title:string; text:string; squares?:string[]; themes?:string[]; fen?:string; line?:string[]}
-export interface Profile { games: number; attempts: number; independentAttempts:number; unaidedSuccesses: number; due: number; newWaiting?: number; themes: {theme: string; examples: number}[]; confidence: string; plan: {title: string; minutes: number; description: string}[]; domains?:{kind:string;label:string;examples:number}[] }
+export interface Profile { games: number; attempts: number; independentAttempts:number; unaidedSuccesses: number; due: number; newWaiting?: number; reviewsPostponed?: number; themes: {theme: string; examples: number}[]; confidence: string; plan: {title: string; minutes: number; description: string}[]; domains?:{kind:string;label:string;examples:number}[] }

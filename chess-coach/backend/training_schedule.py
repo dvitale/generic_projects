@@ -13,8 +13,13 @@ def numbered(title, number):
 
 INTERVAL_HOURS = [4, 24, 72, 168, 336, 720, 2160, 4320]
 TABLES = {'puzzle': 'exercises', 'prevention': 'prevention_positions'}
-# Prevention positions offered anywhere: confirmed by Stockfish and, once Maia judged them, lapses only.
-PREVENTION_LISTED = "{0}enabled=1 AND ({0}reach_status IS NULL OR {0}reach_status='lapse')"
+# Prevention positions offered anywhere: confirmed by Stockfish and, once Maia judged them, lapses only; none that is
+# a puzzle in rotation already tried, which asks for more than avoiding the blunder: one lesson per position, with one
+# rule. A puzzle still waiting for its release leaves the position here meanwhile. {0} is the qualifier of
+# prevention_positions ('p.', or 'prevention_positions.' without an alias).
+PREVENTION_LISTED = ("{0}enabled=1 AND ({0}reach_status IS NULL OR {0}reach_status='lapse') AND NOT EXISTS(SELECT 1 FROM "
+                     "exercise_sources s JOIN exercises x ON x.id=s.exercise_id WHERE s.game_id={0}game_id AND s.ply={0}ply "
+                     "AND x.retired IS NULL AND EXISTS(SELECT 1 FROM attempts a WHERE a.exercise_id=x.id))")
 # Other scheduled items, as functions(con) returning plan rows; they keep their own review rules.
 PROVIDERS = []
 
@@ -47,6 +52,22 @@ def new_puzzle_quota(con, timestamp):
     started = con.execute('''SELECT count(*) FROM (SELECT min(created_at) AS first FROM attempts GROUP BY exercise_id)
                              WHERE first>=?''', (day_start(con, timestamp),)).fetchone()[0]
     return max(0, limit - started)
+
+
+# Puzzles already tried that the Puzzle list offers for review each day, the least recently shown first: a backlog (the
+# puzzles back in rotation after a clarity rule, a week without training) comes back over the next days, not all at once.
+REVIEW_LIMIT = 15
+
+
+def review_puzzle_quota(con, timestamp):
+    """Reviews still to offer today: REVIEW_LIMIT (CHESS_COACH_REVIEW_LIMIT overrides it) minus the puzzles tried
+    before today and tried again today."""
+    override = os.environ.get('CHESS_COACH_REVIEW_LIMIT')
+    limit = int(override) if override else REVIEW_LIMIT
+    start = day_start(con, timestamp)
+    done = con.execute('''SELECT count(*) FROM (SELECT min(created_at) AS first, max(created_at) AS last FROM attempts
+                          GROUP BY exercise_id) WHERE first<? AND last>=?''', (start, start)).fetchone()[0]
+    return max(0, limit - done)
 
 
 def eligible(con, kind, target_id, timestamp):
@@ -121,12 +142,20 @@ def plan(con, timestamp):
         item=next((x for x in rows if x['kind']==r['kind'] and x['id']==r['target_id']),None)
         if item:positions.add((item['gameId'],item['ply']))
     active=today.weekday() in settings['weekdays']
-    for r in ready:
-        identity=(r['gameId'],r['ply'])
-        if not active or len(queue)>=max(0,total_target-len(independent)):break
-        if identity in positions or (r['kind'],r['id']) in seen_today:continue
-        if r['new'] and new_count+new_done>=settings['newLimit']:continue
-        queue.append(r);positions.add(identity);new_count+=int(r['new'])
+    slots=max(0,total_target-len(independent)) if active else 0
+    # The kinds share the day: each takes at most its share of the slots, then the others' unused share, so a backlog
+    # of old puzzles does not leave the blunder prevention out for weeks.
+    kinds={r['kind'] for r in ready}
+    share=-(-slots//max(1,len(kinds)))
+    for limited in (True,False):
+        for r in ready:
+            identity=(r['gameId'],r['ply'])
+            if len(queue)>=slots:break
+            if r in queue or identity in positions or (r['kind'],r['id']) in seen_today:continue
+            if limited and sum(q['kind']==r['kind'] for q in queue)>=share:continue
+            if r['new'] and new_count+new_done>=settings['newLimit']:continue
+            queue.append(r);positions.add(identity);new_count+=int(r['new'])
+    queue.sort(key=lambda r:(r['new'],r['readyAt'],r['id']))
     calendar=[]
     for offset in range(7):
         day=today+timedelta(days=offset)

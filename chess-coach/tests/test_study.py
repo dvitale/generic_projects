@@ -108,6 +108,10 @@ def test_game_pack_links_every_training_activity(client, monkeypatch):
     moment = pack['moments'][0]
     assert moment['playedSan'] == 'Nxe5' and moment['refutation'][0] == 'Nxe5'
     assert moment['exerciseId'] and moment['preventionId'] and moment['cards'] == 1
+    # Once the puzzle is started the position is trained there only, until it leaves the rotation.
+    with main.database() as con:
+        con.execute("INSERT INTO attempts(exercise_id,move,success,assisted,created_at) VALUES(?,'a1a1',0,0,?)", (moment['exerciseId'], main.now()))
+    assert client.get(f'/api/study/games/{game_id}/pack').json()['moments'][0]['preventionId'] is None
     assert pack['quiz'] is None
     client.get(f'/api/study/games/{game_id}/quiz')
     assert client.get(f'/api/study/games/{game_id}/pack').json()['quiz']['answered'] == 0

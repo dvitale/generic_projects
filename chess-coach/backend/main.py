@@ -1073,7 +1073,8 @@ def analyze_game(job_id, snapshot):
         # the write transaction: the searches take seconds.
         with database() as con:
             rating = problems.current_rating(con)[0]
-        verdicts = {item['ply']: clarity.judge(reconstruct(snapshot['initial_fen'], moves[:item['ply']]), played=item['played'], elo=rating)
+        verdicts = {item['ply']: clarity.judge(reconstruct(snapshot['initial_fen'], moves[:item['ply']]), played=item['played'], elo=rating,
+                                                solution=item['best']['pv'][0])
                     for item in (analysis['critical'] if snapshot['source'] != 'stockfish' else [])
                     if item["best"]["pv"] and puzzle_worthy(item)}
         with database() as con:
@@ -1185,20 +1186,50 @@ def judge_puzzle_clarity():
     the analysis worker; those whose point does not show within three moves leave the rotation (retired = 'unclear'),
     those that pass now come back."""
     with database() as con:
+        ids = [r[0] for r in con.execute('''SELECT id FROM exercises WHERE (retired IS NULL OR retired='unclear')
+            AND (clarity IS NULL OR json_extract(clarity,'$.v') IS NOT ?)''', (clarity.VERSION,))]
+    for exercise_id in ids:
+        judge_exercise(exercise_id)
+
+
+HABIT_SESSIONS = 2  # a wrong move played in this many sessions is a habit of the player, judged as a try (clarity.tried)
+
+
+def judge_exercise(exercise_id):
+    """Judge one puzzle with the current clarity rule: the game move, the player's habits and Maia's likely moves
+    against the solution the hints explain."""
+    with database() as con:
         rating = problems.current_rating(con)[0]
-        rows = [dict(r) for r in con.execute('''SELECT e.id,e.initial_fen,e.history,e.ply,g.moves FROM exercises e
-            JOIN games g ON g.id=e.game_id WHERE (e.retired IS NULL OR e.retired='unclear')
-            AND (e.clarity IS NULL OR json_extract(e.clarity,'$.v') IS NOT ?)''', (clarity.VERSION,))]
-    for row in rows:
-        history, game = json.loads(row['history']), json.loads(row['moves'])
-        # The game move is the known wrong answer, while the game still has the same moves up to the puzzle.
-        played = game[row['ply']] if len(game) > row['ply'] and game[:row['ply']] == history else None
-        found = clarity.judge(reconstruct(row['initial_fen'], history), played=played, elo=rating)
-        if found is None:
-            continue
-        with database() as con:
-            con.execute("UPDATE exercises SET clarity=?,retired=CASE WHEN ? THEN NULL ELSE 'unclear' END WHERE id=? AND (retired IS NULL OR retired='unclear')",
-                        (json.dumps(found), clarity.clear(found), row['id']))
+        row = con.execute('''SELECT e.*,g.moves AS game_moves FROM exercises e JOIN games g ON g.id=e.game_id
+            WHERE e.id=? AND (e.retired IS NULL OR e.retired='unclear')''', (exercise_id,)).fetchone()
+        if row is None:
+            return None
+        sessions = {}
+        for session, move, _ in puzzle_history.wrong_moves(con, exercise_id):
+            sessions.setdefault(move, set()).add(session)
+    habits = [m for m, s in sessions.items() if len(s) >= HABIT_SESSIONS]
+    history, game = json.loads(row['history']), json.loads(row['game_moves'])
+    # The game move is the known wrong answer, while the game still has the same moves up to the puzzle.
+    played = game[row['ply']] if len(game) > row['ply'] and game[:row['ply']] == history else None
+    solution = (json.loads(row['solution']) if row['solution'] else {}).get('move') or row['best_move']
+    found = clarity.judge(reconstruct(row['initial_fen'], history), played=played, elo=rating, solution=solution, habits=habits)
+    if found is None:
+        return None
+    with database() as con:
+        con.execute("UPDATE exercises SET clarity=?,retired=CASE WHEN ? THEN NULL ELSE 'unclear' END WHERE id=? AND (retired IS NULL OR retired='unclear')",
+                    (json.dumps(found), clarity.clear(found), exercise_id))
+    return found
+
+
+def judge_later(exercise_id):
+    # A wrong move that came back from an earlier session is a habit now: the clarity is judged again with it, on the
+    # analysis worker (one search at a time), after the answer.
+    def run():
+        try:
+            judge_exercise(exercise_id)
+        except Exception:
+            pass
+    executor.submit(run)
 
 
 def store_exercise(con, snapshot, moves, item, timestamp, found=None):
@@ -1291,8 +1322,10 @@ def exercises():
 
 
 def listed_exercises(con, timestamp):
-    """The puzzles in rotation and the number of new ones held back: puzzles never tried enter a few a day
-    (new_puzzle_quota), the costliest first, so a backlog of new puzzles does not swamp the reviews."""
+    """The puzzles in rotation, the number of new ones held back and the number of due reviews postponed: puzzles never
+    tried enter a few a day (new_puzzle_quota), the costliest first, so a backlog of new puzzles does not swamp the
+    reviews; due reviews are offered up to review_puzzle_quota a day, the least recently shown first, and those already
+    opened today stay."""
     # Due puzzles rotate: never shown first, then the least recently shown. Opening a puzzle without
     # answering leaves its due date unchanged, so ordering by due date alone always started with the same few.
     rows = con.execute('''SELECT e.*,g.title AS game_title,g.created_at AS game_created_at,g.number AS game_number,
@@ -1303,7 +1336,11 @@ def listed_exercises(con, timestamp):
     # A new puzzle already opened keeps its place, then the costliest.
     fresh = sorted((r for r in rows if not r['tried']), key=lambda r: (r['last_shown_at'] is None, -r['loss']))
     released = {r['id'] for r in fresh[:training_schedule.new_puzzle_quota(con, timestamp)]}
-    return [r for r in rows if r['tried'] or r['id'] in released], len(fresh) - len(released)
+    start = training_schedule.day_start(con, timestamp)
+    due = [r for r in rows if r['tried'] and r['due_at'] <= timestamp and not (r['last_shown_at'] and r['last_shown_at'] >= start)]
+    postponed = {r['id'] for r in due[training_schedule.review_puzzle_quota(con, timestamp):]}
+    listed = [r for r in rows if (r['tried'] or r['id'] in released) and r['id'] not in postponed]
+    return listed, len(fresh) - len(released), len(postponed)
 
 
 @app.get("/api/exercises/{exercise_id}")
@@ -1467,6 +1504,8 @@ def attempt(exercise_id: str, body: AttemptInput):
         con.execute("UPDATE puzzle_sessions SET guesses=guesses+1,status=? WHERE id=?", ("complete" if success else "active", body.session_id))
     if success and not row.get("solution"):
         classify_later(exercise_id)
+    if repeated:
+        judge_later(exercise_id)
     return {"success": success, "assisted": assisted, "loss": loss, "best": best if success else None, "actual": actual,
             "insight": insights.public(insights.compare(board.fen(), body.move, best, actual)),
             "dueAt": due, "version": body.version + 1, "closed": success,
@@ -1703,7 +1742,7 @@ def profile():
         attempts_count = con.execute("SELECT count(*) FROM attempts").fetchone()[0]
         unaided = con.execute("SELECT count(*) FROM attempts WHERE success=1 AND assisted=0 AND is_first=1 AND exposure IN ('new','review')").fetchone()[0]
         independent = con.execute("SELECT count(*) FROM attempts WHERE assisted=0 AND is_first=1 AND exposure IN ('new','review')").fetchone()[0]
-        listed, waiting = listed_exercises(con, now())
+        listed, waiting, postponed = listed_exercises(con, now())
         due = sum(r['due_at'] <= now() for r in listed)
         themes = [dict(r) for r in con.execute("SELECT theme,count(*) AS examples FROM exercises WHERE retired IS NOT 'duplicate' GROUP BY theme ORDER BY examples DESC")]
         domains = {key:0 for key in ('tactical','positional','mixed','unclear')}
@@ -1716,7 +1755,7 @@ def profile():
                 saved=d.get('insight')
                 kind=(saved if saved and saved.get('version')==insights.VERSION else insights.compare(d['fen'],d['played'],d['best'],d['actual'],d.get('stockfishCandidates')))['kind']
                 if kind in domains:domains[kind]+=1
-    return {"games": game_count, "attempts": attempts_count, "independentAttempts": independent, "unaidedSuccesses": unaided, "due": due, "newWaiting": waiting,
+    return {"games": game_count, "attempts": attempts_count, "independentAttempts": independent, "unaidedSuccesses": unaided, "due": due, "newWaiting": waiting, "reviewsPostponed": postponed,
             "themes": themes, "domains": [{'kind':key,'label':insights.LABELS[key],'examples':value} for key,value in domains.items()], "confidence": "Dati raccolti finora",
             "plan": [{"title": "Ripassa i puzzle in scadenza", "minutes": 5, "description": f"{due} esercizi pronti per il ripasso."},
                      {"title": "Un drill e una partita", "minutes": 15, "description": "Gioca un drill da una tua posizione critica, poi una partita contro Maia controllando scacchi, catture e minacce a ogni mossa."},

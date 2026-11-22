@@ -3,6 +3,7 @@ import hashlib
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import chess
 from fastapi import HTTPException
@@ -30,15 +31,20 @@ RULE = ('Basta evitare il blunder della partita: è accettata ogni mossa diversa
         '(o −6,00), come nel resto dell’app.')
 
 
-# «Alla portata»: a blunder is a lapse (abbaglio), not a skill gap, when humans of the game's level rarely play it
+# «Alla portata»: a blunder is a lapse (abbaglio), not a skill gap, when humans of the player's level rarely play it
 # and the refutation is elementary or easy for the opponent to find. Maia gives the human side, Stockfish the line.
-REACH_VERSION = 1
+REACH_VERSION = 2  # 2: at the player's rating (as in Problemi), no longer at the level of the bot of the game
 TYPICAL_PROBABILITY = 0.25  # Maia plays the blunder at least this often: an error typical of the level.
 OBVIOUS_REPLY = 0.20  # Maia, for the opponent at the same level, finds the refutation at least this often.
 ELEMENTARY_PLIES = 4  # Plies after the blunder in which the loss must become concrete.
 ELEMENTARY_MATERIAL = 2  # Net material, in pawns, lost within those plies.
+# While the blunder of the game comes back in one of the last HABIT_SESSIONS sessions, a solved position returns
+# within a day at most (review stage HABIT_STAGE), as a persistent puzzle does.
+HABIT_SESSIONS = 3
+HABIT_STAGE = 2
+ROME = ZoneInfo('Europe/Rome')
 VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9}
-REACH_RULE = ('Sono un abbaglio i blunder che Maia, al livello della partita, gioca meno del 25% delle volte e la cui '
+REACH_RULE = ('Sono un abbaglio i blunder che Maia, al tuo livello (il rating dei Problemi), gioca meno del 25% delle volte e la cui '
               'confutazione è elementare (matto in 1–2 o almeno 2 pedoni di materiale persi entro 4 semimosse) '
               'oppure viene trovata da Maia per l’avversario almeno il 20% delle volte.')
 
@@ -146,7 +152,9 @@ def init_schema(con):
 
 
 def seed_game(con, row, analysis, timestamp, reach=True):
-    """Index the player's blunders; with reach, also judge new or outdated ones (see assess_reach)."""
+    """Index the player's blunders; with reach, also judge new or outdated ones (see assess_reach) at the player's rating."""
+    from . import problems
+    level = problems.current_rating(con)[0]
     moves = json.loads(row['moves'])
     board = chess.Board(row['initial_fen'])
     decisions = {d['ply']: d for d in analysis.get('decisions', [])}
@@ -165,7 +173,7 @@ def seed_game(con, row, analysis, timestamp, reach=True):
                         (position_id, row['id'], ply, row['initial_fen'], history, uci, timestamp))
             stored = con.execute('SELECT reach FROM prevention_positions WHERE id=?', (position_id,)).fetchone()[0]
             if reach and (stored is None or json.loads(stored).get('version') != REACH_VERSION):
-                pending.append((position_id, (board.copy(stack=False), uci, d['actual'], row['elo'] or 1500)))
+                pending.append((position_id, (board.copy(stack=False), uci, d['actual'], level)))
         board.push_uci(uci)
     for (position_id, _), verdict in zip(pending, assess_reach([item for _, item in pending])):
         if verdict:
@@ -256,9 +264,11 @@ def install(app, database, reconstruct, now):
                 WHERE a.is_first=1 AND a.assisted=0 AND s.exposure IN ('new','review')''').fetchone()
             analyzed = con.execute('SELECT count(*) FROM games WHERE analysis IS NOT NULL').fetchone()[0]
             counts = dict(con.execute("SELECT coalesce(reach_status,'pending'),count(*) FROM prevention_positions WHERE enabled=1 GROUP BY 1").fetchall())
+        # Lapses left to the Puzzle rotation (training_schedule.PREVENTION_LISTED), named in the catalog note.
+        in_puzzles = counts.get('lapse', 0) + counts.get('pending', 0) - len(rows)
         return {'positions': items, 'stats': dict(stats), 'analyzedGames': analyzed,
                 'reach': {'lapse': counts.get('lapse', 0), 'typical': counts.get('typical', 0), 'complex': counts.get('complex', 0),
-                          'pending': counts.get('pending', 0), 'available': maia.available(), 'description': REACH_RULE},
+                          'pending': counts.get('pending', 0), 'inPuzzles': in_puzzles, 'available': maia.available(), 'description': REACH_RULE},
                 'rule': {'safeCp': SAFE_CP, 'blunderDrop': round(BLUNDER_DROP * 100), 'description': RULE}}
 
     @app.post('/api/prevention/{position_id}/sessions')
@@ -289,10 +299,24 @@ def install(app, database, reconstruct, now):
             con.execute('INSERT INTO prevention_sessions(id,position_id,created_at,exposure) VALUES(?,?,?,?)', (sid, position_id, now(), exposure))
         return {'id': sid, 'version': 0, 'exposure': exposure}
 
+    def habit(con, position_id, session_id):
+        """Earlier sessions in which the blunder of the game was played again: count and last time, or None."""
+        earlier = con.execute('''SELECT s.id, a.created_at FROM prevention_attempts a JOIN prevention_sessions s ON s.id=a.session_id
+            JOIN prevention_positions p ON p.id=s.position_id WHERE s.position_id=? AND a.move=p.original_move AND s.id!=?
+            ORDER BY a.id''', (position_id, session_id)).fetchall()
+        return {'sessions': len({r[0] for r in earlier}), 'at': earlier[-1][1]} if earlier else None
+
+    def persistent(con, position_id):
+        """The blunder of the game came back in one of the last sessions: the position returns within a day."""
+        return con.execute('''SELECT 1 FROM prevention_attempts a JOIN prevention_positions p ON a.move=p.original_move
+            WHERE p.id=? AND a.session_id IN (SELECT id FROM prevention_sessions WHERE position_id=? AND guesses>0
+            ORDER BY created_at DESC LIMIT ?) LIMIT 1''', (position_id, position_id, HABIT_SESSIONS)).fetchone() is not None
+
     def finish(con, row, body, move, success, assisted):
         s = active(con, row['id'], body.session_id, body.version)
         first = s['guesses'] == 0
-        promoted=training_schedule.record(con,'prevention',row,s,success,assisted,now())
+        cap = HABIT_STAGE if move == row['original_move'] or persistent(con, row['id']) else None
+        promoted=training_schedule.record(con,'prevention',row,s,success,assisted,now(),cap)
         inserted = con.execute('INSERT INTO prevention_attempts(session_id,move,success,assisted,is_first,created_at) VALUES(?,?,?,?,?,?)',
                     (body.session_id, move, int(success), int(assisted), int(first), now()))
         closed = success or assisted
@@ -330,14 +354,18 @@ def install(app, database, reconstruct, now):
         with database() as con:
             con.execute('BEGIN IMMEDIATE')
             current = find(con, position_id)
+            again = habit(con, position_id, body.session_id) if original else None
             result = finish(con, current, body, body.move, success, False)
             if not success:
                 mistakes.record(con, 'prevention', position_id, result['attemptId'], board, move, best, actual, now())
         return {**result, 'success': success, 'assisted': False, 'move': body.move, 'san': board.san(move), 'actual': actual,
                 'insight': insights.public(insights.compare(board.fen(),body.move,best,actual)),
                 'example': best if success else None,
-                'original': explanation(row, json.loads(row['verification'])) if success else None,
+                'original': explanation(row, json.loads(row['verification'])) if success else None, 'habit': again,
                 'message': ('Blunder evitato: non serve che sia la migliore.' if success else
+                            'È di nuovo la mossa della partita: l’avevi già rigiocata il '
+                            f'{datetime.fromisoformat(again["at"]).astimezone(ROME):%d/%m}. È un’abitudine, non una svista: '
+                            'la posizione tornerà ogni giorno finché non la eviti. Cerca dove sta l’abbaglio.' if again else
                             'È la stessa mossa della partita: cerca dove sta l’abbaglio.' if original else
                             'Anche questa mossa è un blunder: secondo Stockfish perde almeno 20 punti di punteggio atteso rispetto alla migliore. Riprova.')}
 
