@@ -1,0 +1,72 @@
+import {test,expect} from '@playwright/test'
+
+test.beforeEach(async({page})=>{
+  await page.route('**/api/maia/predict',route=>{
+    const positions=route.request().postDataJSON().positions
+    return route.fulfill({json:{predictions:positions.map(()=>({moves:[{uci:'b6b7',san:'Qb7#',probability:.9}],whiteExpectedScore:.9,whiteOutcome:{win:.9,draw:0,loss:.1}}))}})
+  })
+})
+test.afterEach(async({page})=>{await page.unrouteAll({behavior:'ignoreErrors'})})
+
+// The mirror of the position in puzzle-history.spec.ts: the specs share one database and must not share positions.
+test('candidates are noted before the first try, read after the puzzle, and a lesson goes to the Taccuino',async({page,request})=>{
+  const pgn='[FEN "1k6/8/1QK5/8/8/8/1P6/8 b - - 0 1"]\n[SetUp "1"]\n\n1... Ka8 2. Qb8+ *'
+  const game=await(await request.post('/api/import',{data:{pgn,color:'w'}})).json()
+  const job=await(await request.post(`/api/games/${game.id}/analysis`,{data:{}})).json()
+  await expect.poll(async()=>(await(await request.get('/api/jobs/'+job.jobId)).json()).status,{timeout:30000}).toBe('complete')
+  await page.route('**/api/exercises',async route=>{
+    const exercises=await(await route.fetch()).json()
+    await route.fulfill({json:exercises.filter((ex:{gameId:string})=>ex.gameId===game.id)})
+  })
+  await page.goto('/')
+  // On by default; the suite starts with them off.
+  await page.evaluate(()=>localStorage.removeItem('sparringmate.puzzleCandidates'))
+  await page.reload()
+  await page.getByRole('button',{name:/^Puzzle/}).click()
+  const panel=page.getByRole('region',{name:'Mosse candidate'})
+  await expect(panel).toContainText('Prima di muovere: le tue candidate')
+  // Board moves are noted, not played.
+  await page.locator('[data-square="b6"]').click();await page.locator('[data-square="b8"]').click()
+  await page.locator('[data-square="b6"]').click();await page.locator('[data-square="b7"]').click()
+  await expect(panel.locator('.candidate-list li')).toHaveCount(2)
+  await expect(page.locator('.analysis-arrow.source-candidate')).toHaveCount(2)
+  const done=panel.getByRole('button',{name:'Ho le mie candidate: ora gioco'})
+  await expect(done).toBeDisabled()
+  await panel.getByRole('group',{name:'Che cosa fa Qb8+'}).getByRole('button',{name:'Attacca o minaccia'}).click()
+  await panel.getByRole('group',{name:'Che cosa fa Qb7#'}).getByRole('button',{name:'Attacca o minaccia'}).click()
+  await done.click()
+  const listed=page.getByRole('region',{name:'Le tue candidate'})
+  await expect(listed).toContainText('Qb8+ (attacca o minaccia), Qb7# (attacca o minaccia)')
+  const feedback=page.getByRole('region',{name:'Esito del puzzle'})
+  await page.locator('[data-square="b6"]').click();await page.locator('[data-square="b8"]').click()
+  await expect(feedback).toContainText('Mossa da migliorare',{timeout:30000})
+  await expect(feedback).toContainText('prova un’altra mossa',{timeout:10000})
+  await page.locator('[data-square="b6"]').click();await page.locator('[data-square="b7"]').click()
+  await expect(feedback).toContainText('Mossa corretta',{timeout:30000})
+  await expect(listed).toContainText('La mossa giusta era fra le candidate',{timeout:30000})
+  await expect(listed).toContainText('Avevi già trovato Qb7#')
+  await expect(listed).toContainText('non funziona: Qb8+ Kxb8')
+  await page.getByRole('button',{name:'✎ Annota nel taccuino'}).click()
+  const form=page.getByRole('form',{name:'Nuova nota'})
+  await expect(form.getByLabel('Esempio')).toHaveValue(/^Puzzle #/)
+  await form.getByLabel('Frase da ricordare').fill('Prima di dare scacco, guarda chi difende la casa')
+  await form.getByLabel('Esempio').fill('Puzzle: Qb8+ perde la donna, Qb7# è difesa dal re.')
+  await form.getByRole('button',{name:'Salva nel taccuino'}).click()
+  await expect(page.getByText('Nota salvata nel Taccuino')).toBeVisible()
+  await page.getByRole('button',{name:'Studio',exact:true}).click()
+  await page.getByRole('tab',{name:'Taccuino'}).click()
+  const notes=page.getByRole('region',{name:'Note del taccuino'})
+  await expect(notes).toContainText('Prima di dare scacco, guarda chi difende la casa')
+  await expect(notes).toContainText('Qb8+ perde la donna')
+  await expect(notes.getByRole('button',{name:/Apri il puzzle #/})).toBeVisible()
+  // Edit and delete from the Taccuino itself.
+  await notes.getByRole('button',{name:'Modifica'}).click()
+  await notes.getByLabel('Frase da ricordare').fill('Prima di dare scacco, conta i difensori della casa')
+  await notes.getByRole('button',{name:'Salva le modifiche'}).click()
+  await expect(notes).toContainText('conta i difensori della casa')
+  page.once('dialog',d=>void d.accept())
+  await notes.getByRole('button',{name:'Elimina'}).click()
+  await expect(page.getByText('Il taccuino è vuoto')).toBeVisible()
+  await page.getByRole('button',{name:'Progressi',exact:true}).click()
+  await expect(page.getByRole('region',{name:'Mosse candidate'})).toContainText('Trovata ma non scelta 1')
+})

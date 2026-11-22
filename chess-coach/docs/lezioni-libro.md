@@ -33,6 +33,10 @@ sulle lezioni, poi esteso a blocchi di partite intere.
   quando sono diverse da quella della partita.
 - Dopo ogni lezione, **Continua la partita →** apre «Segui la partita» nella stessa partita, alla mossa successiva
   da indovinare, senza ripartire dalla prima mossa.
+- Dopo la risposta, in una lezione o in «Segui la partita», **Gioca da qui col Bianco/Nero** apre in Gioca una partita
+  contro Maia dalla posizione della domanda, prima della mossa, col colore che deve muovere e al livello scelto in Gioca
+  (dal 22 novembre 2026). Prima della risposta il pulsante non c'è, come nei Puzzle; il percorso resta salvato.
+  Prova: `web/tests/lessons.spec.ts`.
 
 ## Segui la partita
 

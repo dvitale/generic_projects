@@ -11,7 +11,7 @@ const names: Record<string, string> = {k:'re',q:'donna',r:'torre',b:'alfiere',n:
 type Gesture = {id:number;from:string;startX:number;startY:number;fen:string;orientation:Color;code:string;size:number;active:boolean;element:HTMLButtonElement}
 type Annotation = {from:string;to:string}
 type Drawing = {id:number;from:string;fen:string;orientation:Color;element:HTMLButtonElement}
-export type AnalysisArrow = {move:string;source:'stockfish'|'maia'|'played'|'solution';rank:number}
+export type AnalysisArrow = {move:string;source:'stockfish'|'maia'|'played'|'solution'|'candidate';rank:number}
 
 function squareCenter(square:string,orientation:Color){
     const file=square.charCodeAt(0)-97,rank=Number(square[1])-1
@@ -26,6 +26,8 @@ const brushes:Record<string,Brush>={
   maia:{key:'r',color:'#882020',opacity:1,width:10},
   // The move that solved a puzzle: green, never Maia's red, even when Maia would play it too.
   solution:{key:'s',color:'#2f8f46',opacity:1,width:10},
+  // The player's own candidate moves, noted before the first try of a puzzle.
+  candidate:{key:'c',color:'#c27a00',opacity:.9,width:9},
   playedOutline:{key:'po',color:'#4A8FB3',opacity:.95,width:11},
   played:{key:'pw',color:'#FFFFFF',opacity:.98,width:8},
 }
@@ -52,8 +54,8 @@ function BoardAnnotation({from,to,orientation,brush=brushes.annotation,extra=0,s
 }
 // Stacking order as on maiachess.com: Maia, Stockfish, then the played move on top. Arrows of the same
 // move from different sources hide each other, so `turn` rotates which one is in the foreground.
-const arrowOrder={maia:0,solution:1,stockfish:2,played:3}
-const arrowNames={stockfish:'Freccia blu · Stockfish',maia:'Freccia rossa · Maia',played:'Freccia bianca · giocata',solution:'Freccia verde · soluzione'}
+const arrowOrder={maia:0,solution:1,stockfish:2,played:3,candidate:4}
+const arrowNames={stockfish:'Freccia blu · Stockfish',maia:'Freccia rossa · Maia',played:'Freccia bianca · giocata',solution:'Freccia verde · soluzione',candidate:'Freccia arancione · tua candidata'}
 /** Hover text for the squares an arrow joins: the arrows layer lets clicks through, so it cannot show a title itself. */
 function arrowTitles(arrows:AnalysisArrow[],fen:string){
   const titles:Record<string,string[]>={}

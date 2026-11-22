@@ -26,7 +26,10 @@ const when=(iso:string)=>new Date(iso).toLocaleString('it-IT',{weekday:'short',d
 const statusText=(i:Progress)=>i.status==='new'?'Nuova':i.status==='due'?'Da ripassare':`${i.stage?`Ripasso ${i.stage}`:'Da rifare'} · ${when(i.dueAt!)}`
 
 /** Ragionamento mossa per mossa: guided lessons from a book, apart from the exercises built from your games. */
-export default function Lessons(){
+export type PlayFrom=(fen:string,color:Color,title:string)=>void
+const sideName=(c:Color)=>c==='w'?'Bianco':'Nero'
+
+export default function Lessons({onPlayFrom}:{onPlayFrom?:PlayFrom}={}){
   const [overview,setOverview]=useState<Overview|null>(null),[lesson,setLesson]=useState<Lesson|null>(null)
   const [answer,setAnswer]=useState<Answer|null>(null),[shown,setShown]=useState(0)
   const [busy,setBusy]=useState(false),[error,setError]=useState('')
@@ -54,7 +57,7 @@ export default function Lessons(){
   const footer=overview&&<InfoNote summary="Fonte e metodo"><p>{overview.source.note}</p>
     <p>Le mosse accettate sono scelte per l’obiettivo della lezione: la mossa della partita e le alternative coerenti con la stessa idea. La valutazione di Stockfish (profondità fissa, punteggio oggettivo: positivo se è avanti il Bianco) è mostrata a parte e non decide l’esito: libro e motore non sempre coincidono.</p>
     <p>Ripasso: una risposta giusta senza indizi sposta la lezione al passo successivo ({overview.intervalHours.slice(0,4).map(h=>h<24?`${h} ore`:`${h/24} giorni`).join(', ')}…); un errore o un indizio la ripropone dopo 4 ore. Le risposte date prima della scadenza sono solo pratica.</p></InfoNote>
-  if(walk)return <LessonWalk walk={walk.item} start={walk.start} onExit={()=>{setWalk(null);void load()}}/>
+  if(walk)return <LessonWalk walk={walk.item} start={walk.start} onPlayFrom={onPlayFrom} onExit={()=>{setWalk(null);void load()}}/>
   if(!lesson)return <section className="panel lessons-intro">
     <span className="eyebrow">PERCORSO GUIDATO · DAL LIBRO</span>
     <h2>{overview?.path.title??'Ragionamento mossa per mossa'}</h2>
@@ -98,6 +101,7 @@ export default function Lessons(){
         <button className={walkItem?undefined:'primary'} disabled={busy||!overview?.next} onClick={()=>overview?.next&&void open(overview.next)}>{overview?.next?'Prossima lezione →':'Nessuna lezione in scadenza'}</button>
         <button disabled={busy} onClick={()=>{setAnswer(null);setShown(0);void open(lesson.id)}}>Riprova</button>
         <button disabled={busy} onClick={()=>{setLesson(null);setAnswer(null)}}>Tutte le lezioni</button>
+        {onPlayFrom&&<button className="play-from" disabled={busy} title="Nuova partita contro Maia dalla posizione della lezione, prima della mossa" onClick={()=>onPlayFrom(lesson.fen,lesson.turn,`Mossa per mossa · partita ${lesson.game.number} di Chernev, mossa ${lesson.fen.split(' ')[5]??1}${lesson.turn==='w'?'.':'…'}`)}>Gioca da qui col {sideName(lesson.turn)}</button>}
         </div>}
         {error&&<p role="alert">{error}</p>}
       </section>

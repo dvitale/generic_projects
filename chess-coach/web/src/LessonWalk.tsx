@@ -22,7 +22,7 @@ const moveName=(r:Reply)=>`${r.number}${r.white?'.':'…'}${r.san}`
 const judgement=(j:Judged,turn:Color)=>j.best===j.san?`la prima scelta del motore (${objectiveScore(j,turn)})`:`${j.label}, ${objectiveScore(j,turn)} · migliore ${j.best} ${objectiveScore(j.bestScore,turn)}`
 
 /** Segui la partita: the player guesses every move of one side of a book game; the other side's moves are played for them. */
-export default function LessonWalk({walk,start,onExit}:{walk:WalkItem;start:Step;onExit:()=>void}){
+export default function LessonWalk({walk,start,onExit,onPlayFrom}:{walk:WalkItem;start:Step;onExit:()=>void;onPlayFrom?:(fen:string,color:Color,title:string)=>void}){
   const [current,setCurrent]=useState<Step>(start),[answer,setAnswer]=useState<Answer|null>(null),[shown,setShown]=useState(0)
   const [busy,setBusy]=useState(false),[error,setError]=useState('')
   const orientation=useBoardOrientation(walk.side)
@@ -62,6 +62,7 @@ export default function LessonWalk({walk,start,onExit}:{walk:WalkItem;start:Step
         {finished&&<button className="primary" disabled={busy} onClick={restart}>Ricomincia la partita</button>}
         {answer&&<button disabled={busy} onClick={()=>{setAnswer(null);setShown(0)}}>Riprova questa mossa</button>}
         <button disabled={busy} title="Il percorso resta salvato: lo riprendi dall’elenco" onClick={onExit}>{answer?'Tutte le lezioni':'Interrompi'}</button>
+        {answer&&onPlayFrom&&<button className="play-from" disabled={busy} title="Nuova partita contro Maia dalla posizione di questa mossa, prima della risposta: il percorso resta salvato" onClick={()=>onPlayFrom(current.fen,current.turn,`Segui la partita ${walk.game} di Chernev, mossa ${current.number}${current.turn==='w'?'.':'…'}`)}>Gioca da qui col {current.turn==='w'?'Bianco':'Nero'}</button>}
         </div>
         {error&&<p role="alert">{error}</p>}
       </section>

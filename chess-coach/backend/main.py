@@ -38,6 +38,7 @@ from . import puzzle_history
 from . import stubborn
 from . import opening_lines
 from . import gaps
+from . import candidates, notes
 from . import auth
 from .maia import maia as maia_server
 from . import maia as maia_api
@@ -151,6 +152,8 @@ def init_db():
         visualization.init_schema(con)
         lessons.init_schema(con)
         lessons.init_walk_schema(con)
+        candidates.init_schema(con)
+        notes.init_schema(con)
         for row in con.execute('SELECT * FROM games WHERE analysis IS NOT NULL').fetchall():
             if row['analysis_version'] == len(json.loads(row['moves'])):
                 # Startup stays fast: Maia judges unassessed positions afterwards, on the analysis worker.
@@ -1302,6 +1305,11 @@ def find_by_code(con, code):
     return row
 
 
+def exercise_code(con, exercise_id):
+    row = con.execute("SELECT e.initial_fen,e.history,g.number FROM exercises e JOIN games g ON g.id=e.game_id WHERE e.id=?", (exercise_id,)).fetchone()
+    return puzzle_code(row["number"], reconstruct(row["initial_fen"], json.loads(row["history"]))) if row else None
+
+
 @app.get("/api/exercises/code/{code}")
 def exercise_by_code(code: str):
     with database() as con:
@@ -1461,6 +1469,17 @@ def hint(exercise_id: str, body: SessionInput):
     return {"hint": given[level - 1]["text"], "hints": given[:level], "last": level == len(given)}
 
 
+def judge_try(exercise_id, board, move):
+    """The verdict of a puzzle try: (success, stands-only-within-three-moves, best, actual, loss)."""
+    best, actual, loss = evaluator.compare(board, move, nodes=80000)
+    with database() as con:
+        known = puzzle_history.accepted_before(con, exercise_id, move.uci())
+    success = known or mistakes.judge(board, move, best, actual)
+    # A try the engine rejects only at depth stands: puzzles are about what shows within three moves.
+    alternative = not success and clarity.stands(board, best, actual)
+    return success or alternative, alternative, best, actual, loss
+
+
 @app.post("/api/exercises/{exercise_id}/attempts")
 def attempt(exercise_id: str, body: AttemptInput):
     with database() as con:
@@ -1470,13 +1489,7 @@ def attempt(exercise_id: str, body: AttemptInput):
     move = chess.Move.from_uci(body.move)
     if move not in board.legal_moves:
         raise HTTPException(422, "Mossa non legale")
-    best, actual, loss = evaluator.compare(board, move, nodes=80000)
-    with database() as con:
-        known = puzzle_history.accepted_before(con, exercise_id, body.move)
-    success = known or mistakes.judge(board, move, best, actual)
-    # A try the engine rejects only at depth stands: puzzles are about what shows within three moves.
-    alternative = not success and clarity.stands(board, best, actual)
-    success = success or alternative
+    success, alternative, best, actual, loss = judge_try(exercise_id, board, move)
     if not success:
         # The refutation is shown and stored: never a lone quiet reply.
         actual = evaluator.extend(board, actual)
@@ -1850,6 +1863,14 @@ piece_moves.install(app)
 position_analysis.install(app)
 visualization.install(app, database, now)
 lessons.install(app, database, now)
+def candidate_verdict(exercise_id, board, move):
+    success, _, _, actual, _ = judge_try(exercise_id, board, move)
+    return success, actual
+
+
+candidates.install(app, database, find_exercise, lambda row: reconstruct(row["initial_fen"], json.loads(row["history"])),
+                   candidate_verdict, solution_by_id, now)
+notes.install(app, database, now, lambda con, exercise_id: exercise_code(con, exercise_id))
 lessons.install_walks(app, database, now)
 diagnosis.install(app, database, now)
 # A move found in the guided path reaches the game only through the usual checks on version and revision.

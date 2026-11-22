@@ -28,6 +28,10 @@ In [**Progressi**](http://localhost:8033/?section=progress), confronta partite c
 
 Le posizioni derivano dalle tue partite analizzate e possono essere favorevoli, equilibrate o sfavorevoli. Non sono selezionate soltanto fra i tuoi blunder. Una posizione ricordata non prova un miglioramento del giudizio in una partita nuova. Queste verifiche non incrementano i successi dei puzzle né il calendario dei ripassi.
 
+### Prima di muovere: le candidate
+
+Nei Puzzle, prima del primo tentativo, segna sulla scacchiera da una a tre mosse candidate e per ognuna che cosa deve fare (attacca, difende, cambia, migliora); poi gioca la tua scelta. Non indovinare: per ogni candidata cerca la risposta più forte dell'avversario. A puzzle chiuso, **Le tue candidate** ti dice se la mossa giusta era fra le candidate e l'hai scelta, se c'era ma hai giocato un'altra mossa (è mancato il confronto) o se mancava, e in quel caso quale tipo di mossa hai lasciato fuori. In **Progressi → Mosse candidate** guarda quale dei tre casi si ripete. Se un giorno hai fretta, togli la spunta da **Chiedimi le candidate prima di ogni puzzle**.
+
 ### Quando non trovi la soluzione
 
 In Puzzle, Problemi e Blunder prevention, **Mostra soluzione** apre prima tre domande: come valuti la posizione, quale minaccia temi (la muovi sulla scacchiera) e quale mossa avevi scartato. Rispondi con sincerità, prima di vedere la soluzione: Stockfish ti dirà se la mossa buona non era fra le tue candidate, se l'avevi vista e scartata, se eri troppo pessimista o se temevi una minaccia inesistente. In **Progressi → Diagnosi degli errori** guarda quale categoria si ripete e segui l'indicazione accanto. Se hai fretta, **Salta: mostra subito**.
@@ -107,7 +111,7 @@ Una linea ripassata senza errori né aiuti torna dopo intervalli crescenti, come
 
 ## 3. Studio: fissare le lezioni delle tue partite
 
-Il calendario ti fa rigiocare le posizioni. **Studio**, nella barra laterale sotto Puzzle e Problemi (sul telefono nel menu **Altro**), serve a ricordare *perché* una mossa era sbagliata e a verificarlo senza aiuti. Le sei schede usano solo partite già analizzate: le partite di confutazione contro Stockfish non compaiono. [Apri Studio](http://localhost:8033/?section=study).
+Il calendario ti fa rigiocare le posizioni. **Studio**, nella barra laterale sotto Puzzle e Problemi (sul telefono nel menu **Altro**), serve a ricordare *perché* una mossa era sbagliata e a verificarlo senza aiuti. Le schede usano solo partite già analizzate (il Taccuino contiene solo le tue note): le partite di confutazione contro Stockfish non compaiono. [Apri Studio](http://localhost:8033/?section=study).
 
 ### Dopo ogni partita: Impara da una partita
 
@@ -152,6 +156,10 @@ Stockfish analizza ogni mossa citata e la migliore; le varianti restano visibili
 ### Quaderno: vedere quali errori si ripetono
 
 Il **Quaderno** raggruppa errori e imprecisioni per tema, con le tue lezioni e i tre esempi più costosi di ciascun tema. Una volta alla settimana leggi il tema più numeroso e scegli la regola da portare nella partita successiva. **Esporta PGN annotato** crea un capitolo per esempio, con la variante di Stockfish, da aprire in Lichess Studio, ChessBase o un altro lettore PGN.
+
+### Taccuino: scrivere che cosa hai imparato
+
+Quando un puzzle ti ha insegnato qualcosa, premi **✎ Annota nel taccuino** sotto la variante di riferimento: scrivi una frase da ricordare («Prima di dare scacco, conta i difensori della casa») e un esempio con parole tue. La nota tiene la data e la posizione. In **Studio → Taccuino** rileggi le note prima di giocare, o cerca una parola per ritrovare un esempio; puoi anche scrivere note libere, senza un puzzle.
 
 ### La tua routine di studio
 

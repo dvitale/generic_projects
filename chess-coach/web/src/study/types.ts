@@ -23,7 +23,7 @@ export interface NotebookTheme {theme:string;count:number;errors:number;lessons:
 
 /** A position handed from one study panel to another, e.g. from the game pack to the tutor. */
 export interface StudyPosition {fen:string;title:string;gameId?:string;ply?:number;move?:string}
-export type StudySection='cards'|'quiz'|'exam'|'pack'|'ask'|'notebook'
+export type StudySection='cards'|'quiz'|'exam'|'pack'|'ask'|'notebook'|'notes'
 export interface Refutation {fen:string;move:string;san:string}
 
 export const pawns=(cp:number)=>(cp/100).toFixed(2).replace('.',',')
