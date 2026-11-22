@@ -4,7 +4,7 @@ import type { Color } from './types'
 import type {MoveLabel} from './pieceOdds'
 import {useBoardSettings} from './boardSettings'
 import {playMoveSound} from './sound'
-import {moveClassInfo,type MoveClass} from './moveClass'
+import {moveClassInfo,MoveSymbol,type MoveMark} from './moveClass'
 
 const symbols: Record<string, string> = {wk:'♚',wq:'♛',wr:'♜',wb:'♝',wn:'♞',wp:'♟',bk:'♚',bq:'♛',br:'♜',bb:'♝',bn:'♞',bp:'♟'}
 const names: Record<string, string> = {k:'re',q:'donna',r:'torre',b:'alfiere',n:'cavallo',p:'pedone'}
@@ -79,7 +79,7 @@ function Piece({code}:{code:string}) {
   return missing?<span aria-hidden="true" className={`piece ${code[0]==='w'?'white-piece':'black-piece'}`}>{symbols[code]}</span>:
     <img className="piece-image" src={`/pieces/neo/${code}.png`} alt="" aria-hidden="true" draggable={false} onError={()=>setMissing(true)}/>
 }
-export default function Board({fen, orientation, interactive:enabled, legalMoves, onMove, lastMove, animateMove=false,reverseMove=false,analysisArrows=[],badge,highlights=[],inspect}: {fen:string; orientation:Color; interactive:boolean; legalMoves:string[]; onMove:(uci:string)=>void|Promise<unknown>; lastMove?:string;animateMove?:boolean;reverseMove?:boolean;analysisArrows?:AnalysisArrow[];badge?:{square:string;kind:MoveClass};highlights?:string[];inspect?:{square:string|null;onSelect:(square:string|null)=>void;labels:MoveLabel[]}}) {
+export default function Board({fen, orientation, interactive:enabled, legalMoves, onMove, lastMove, animateMove=false,reverseMove=false,analysisArrows=[],badge,highlights=[],inspect}: {fen:string; orientation:Color; interactive:boolean; legalMoves:string[]; onMove:(uci:string)=>void|Promise<unknown>; lastMove?:string;animateMove?:boolean;reverseMove?:boolean;analysisArrows?:AnalysisArrow[];badge?:{square:string;kind:MoveMark};highlights?:string[];inspect?:{square:string|null;onSelect:(square:string|null)=>void;labels:MoveLabel[]}}) {
   const {theme}=useBoardSettings()
   const [selected, setSelected] = useState<string | null>(null)
   const [promotion, setPromotion] = useState<string[]>([])
@@ -291,7 +291,7 @@ export default function Board({fen, orientation, interactive:enabled, legalMoves
           {piece && <Piece key={piece.color+piece.type} code={piece.color+piece.type}/>}
           {targets.includes(square) && <span className={piece ? 'capture-ring' : 'move-dot'} aria-hidden="true"/>}
           {odds && <span className={`move-odds odds-${odds.tone}${odds.top ? ' odds-top' : ''}`}>{odds.text}</span>}
-          {!optimistic&&badge?.square===square&&<span className={`move-badge move-class-${badge.kind}`} title={moveClassInfo[badge.kind].label} aria-hidden="true">{moveClassInfo[badge.kind].symbol}</span>}
+          {!optimistic&&badge?.square===square&&<span className={`move-badge move-class-${badge.kind}`} title={moveClassInfo[badge.kind].label} aria-hidden="true"><MoveSymbol kind={badge.kind}/></span>}
         </button>
       }))}
       <svg className="board-annotations" viewBox="0 0 800 800" aria-hidden="true">

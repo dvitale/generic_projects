@@ -37,6 +37,10 @@ su Lichess.
 - **Rivedi**: riga sopra l'elenco delle mosse, con il nome della posizione mostrata e il pulsante **Teoria fino a…**
   o **Fuori teoria dopo…**, che porta all'ultima posizione di teoria; le mosse di teoria sono in corsivo grigio
   (campo `opening` di `GET /api/games/{id}`, con anche `positions`, le posizioni con un nome e la loro semimossa).
+  A partita analizzata, le mosse di teoria giudicate ★ o ✓ mostrano invece l'icona del libro («Mossa di teoria»,
+  `markMove` in `web/src/moveClass.tsx`), nell'elenco, in «Mosse della partita» e sul segno della scacchiera; una
+  mossa di teoria che Stockfish giudica imprecisione o errore tiene il suo segno. I conteggi del riepilogo non
+  cambiano: una mossa di teoria resta contata come ★ o ✓.
 - **Gioca**, nella partita in corso: sotto il titolo «Mosse della partita», il nome della posizione mostrata e, sotto,
   «In teoria» o «Fuori teoria dopo…»; le mosse di teoria sono in corsivo grigio. Si aggiorna a ogni mossa, perché
   ogni risposta del server porta la partita con il campo `opening` ricalcolato.

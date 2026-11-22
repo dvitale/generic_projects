@@ -55,3 +55,27 @@ test('Progress lists the repertoire by opening and trains from the end of the th
   await expect(page.getByText('Fine della teoria: Philidor Defense').first()).toBeVisible()
   await expect(page.locator('[data-square="d6"] img')).toBeVisible()
 })
+
+test('analysed review marks the theory moves with the book',async({page,request})=>{
+  const game=await(await request.post('/api/import',{data:{pgn:'1. e4 c5 2. Nf3 d6 3. d4 cxd4 4. Nxd4 Nf6 5. Nc3 a6 6. h4 e5 *',color:'w'}})).json()
+  const job=await(await request.post(`/api/games/${game.id}/analysis`,{data:{}})).json()
+  await expect.poll(async()=>(await(await request.get('/api/jobs/'+job.jobId)).json()).status,{timeout:60000}).toBe('complete')
+  // Only this game in the archive: other tests import the same moves.
+  await page.route('**/api/games',async route=>{
+    if(route.request().method()!=='GET')return route.fallback()
+    const games=await(await route.fetch()).json()
+    await route.fulfill({json:games.filter((g:{id:string})=>g.id===game.id)})
+  })
+  await page.goto('/')
+  await page.getByRole('button',{name:'Partite',exact:true}).click()
+  await page.locator('.game-list button').filter({hasText:game.title}).first().click()
+  const moves=page.locator('.review-moves')
+  await expect(moves.getByRole('button',{name:/^Vai a 6\. h4/})).toBeVisible()
+  // The book replaces ★ and ✓ only inside the theory; a theory move Stockfish flags would keep its flag.
+  await expect(moves.locator('.move-class-book').first()).toBeVisible()
+  await expect(moves.locator('.move-cell:not(.in-book) .move-class-book')).toHaveCount(0)
+  await expect(moves.getByRole('button',{name:'Vai a 2. Nf3 · Mossa di teoria'})).toBeVisible()
+  await moves.getByRole('button',{name:'Vai a 2. Nf3 · Mossa di teoria'}).click()
+  await expect(page.locator('.move-badge.move-class-book svg')).toBeVisible()
+  await page.screenshot({path:'test-results/openings-book.png'})
+})

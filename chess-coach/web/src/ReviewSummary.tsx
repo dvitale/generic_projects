@@ -2,7 +2,7 @@ import {useEffect,useMemo,useRef} from 'react'
 import {Chess} from 'chess.js'
 import type {Color,Decision,Evaluation,Game} from './types'
 import MistakeExplanation from './MistakeExplanation'
-import {classifyMove,MoveClassIcon,moveClassInfo,type MoveClass} from './moveClass'
+import {classifyMove,markMove,MoveClassIcon,moveClassInfo,type MoveClass} from './moveClass'
 import {evaluationSeries,type EvaluationPoint} from './evaluationSeries'
 import {gameAccuracy} from './accuracy'
 import {calibrationInfo,performanceFromAccuracy} from './performance'
@@ -110,7 +110,7 @@ export default function ReviewSummary({game,cursor,onPosition}:{game:Game;cursor
       {rows.map(row=><li key={row.number}><span className="move-number">{row.number}.</span>{(['w','b'] as const).map(color=>{
         const move=row[color]
         if(!move)return <span key={color}/>
-        const d=byPly.get(move.ply),kind=d?classifyMove(d):null
+        const d=byPly.get(move.ply),kind=d?markMove(classifyMove(d),move.ply<book):null
         return <button key={color} className={`move-cell${kind?` has-${kind}`:''}${move.ply<book?' in-book':''}`} title={move.ply<book?'Mossa di teoria: la posizione che segue ha un nome nel catalogo delle aperture':undefined} aria-current={cursor===move.ply?'step':undefined}
           aria-label={`Vai a ${row.number}${color==='w'?'.':'…'} ${move.san}${kind?` · ${moveClassInfo[kind].label}`:''}${assisted.has(move.ply)?' · dopo un suggerimento':''}`} onClick={()=>onPosition(move.ply)}>
           <span>{move.san}{assisted.has(move.ply)&&<span className="assisted-mark" title="Giocata dopo un suggerimento: esclusa dalle statistiche"> 💡</span>}</span>{kind&&kind!=='good'&&<MoveClassIcon kind={kind}/>}

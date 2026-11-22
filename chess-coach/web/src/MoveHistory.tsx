@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useRef} from 'react'
 import {Chess} from 'chess.js'
 import type {Game} from './types'
-import {classifyMove,MoveClassIcon} from './moveClass'
+import {classifyMove,markMove,MoveClassIcon} from './moveClass'
 
 export default function MoveHistory({game,ply,onPosition,onReview,reviewDisabled}:{game:Game;ply:number;onPosition:(ply:number)=>void;onReview:()=>void;reviewDisabled:boolean}) {
   const list=useRef<HTMLDivElement>(null)
@@ -40,7 +40,7 @@ export default function MoveHistory({game,ply,onPosition,onReview,reviewDisabled
     <div className="move-history-list" ref={list}>
       {rows.length?rows.map(row=><div className="move-history-row" key={row.number}><span>{row.number}.</span>{(['w','b'] as const).map(color=>{
         const move=row[color]
-        return move?<button key={color} aria-label={`${row.number}${color==='w'?'.':'…'} ${move.san}`} aria-current={ply===move.ply?'step':undefined} className={move.ply<=book?'in-book':undefined} onClick={()=>onPosition(move.ply)}>{move.san}{(()=>{const kind=classes.get(move.ply);return kind&&kind!=='good'?<MoveClassIcon kind={kind}/>:null})()}</button>:<span key={color}>—</span>
+        return move?<button key={color} aria-label={`${row.number}${color==='w'?'.':'…'} ${move.san}`} aria-current={ply===move.ply?'step':undefined} className={move.ply<=book?'in-book':undefined} onClick={()=>onPosition(move.ply)}>{move.san}{(()=>{const kind=classes.get(move.ply),mark=kind&&markMove(kind,move.ply<=book);return mark&&mark!=='good'?<MoveClassIcon kind={mark}/>:null})()}</button>:<span key={color}>—</span>
       })}</div>):<p className="empty-text">Le mosse appariranno qui.</p>}
     </div>
     <div className="review-controls" aria-label="Navigazione della partita">

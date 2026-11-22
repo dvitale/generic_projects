@@ -49,7 +49,7 @@ import GameArchive,{type Saved} from './GameArchive'
 import InfoNote from './InfoNote'
 import BarList from './BarList'
 import Icon from './icons'
-import {classifyMove} from './moveClass'
+import {classifyMove,markMove} from './moveClass'
 import {evaluationSeries} from './evaluationSeries'
 import {useMoveSuggestion,SuggestionBox} from './MoveSuggestion'
 import Study from './study/Study'
@@ -294,7 +294,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   // Without a saved analysis (live game, unanalysed review) the bar asks Stockfish for a quick evaluation.
   const liveEval=usePositionEval(tab==='play'||tab==='review'?game:null,tab==='review'?cursor:playPly,showEval&&(tab==='play'||tab==='review'&&!point))
   const evalValue:BarValue|null|undefined=!showEval?undefined:tab==='review'?(point?{cp:point.cp,mate:point.mate,mateIn:point.terminal&&point.mate?0:null}:liveEval):tab==='play'&&game?liveEval:tab==='train'&&exercise&&attempt?.closed&&!practicing&&!puzzleComparing?((attempt.success?attempt.actual:attempt.best)?whiteValue((attempt.success?attempt.actual:attempt.best)!,exercise.turn):null):undefined
-  const moveBadge=tab==='review'&&reviewedMove?.fen===boardFen&&arrowSources.played?{square:reviewedMove.played.slice(2,4),kind:classifyMove(reviewedMove)}:undefined
+  const moveBadge=tab==='review'&&reviewedMove?.fen===boardFen&&arrowSources.played?{square:reviewedMove.played.slice(2,4),kind:markMove(classifyMove(reviewedMove),reviewedMove.ply<(game?.opening?.bookPlies??0))}:undefined
   const shownGame=tab==='play'||tab==='review'?game:null
   const shownPly=tab==='review'?cursor:playPly
   const balance=material(boardFen,shownGame?.initialFen)
