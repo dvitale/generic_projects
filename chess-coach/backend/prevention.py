@@ -15,6 +15,7 @@ from . import mistakes
 from . import insights
 from . import training_schedule
 from . import diagnosis
+from . import prevention_scope
 
 SAFE_CP = -100
 # A blunder costs at least this much expected score (points out of 100, Lichess curve, as in «Valuta la posizione») against
@@ -129,6 +130,20 @@ def eligible(best, actual):
     return safe(best) and blunder(best, actual)
 
 
+def check(board, move):
+    best, actual, _ = evaluator.compare(board, move, nodes=300000)
+    near_drop = abs(drop(best, actual) - BLUNDER_DROP) <= DEEP_MARGIN
+    if near_drop or (best['mate'] is None and abs(best['cp'] - SAFE_CP) <= 50):
+        best, actual, _ = evaluator.compare(board, move, nodes=1200000)
+    return best, actual
+
+
+def scope_of(board, original):
+    """How many moves hold, the opponent's threat and what the holding moves do (prevention_scope), judged as attempts are."""
+    near = lambda best, actual: abs(drop(best, actual) - BLUNDER_DROP) <= prevention_scope.RECHECK_MARGIN
+    return prevention_scope.survey(board, original, accepted, near, lambda move: accepted(*check(board, move)))
+
+
 def init_schema(con):
     con.executescript('''
     CREATE TABLE IF NOT EXISTS prevention_positions(
@@ -146,7 +161,7 @@ def init_schema(con):
       is_first INTEGER NOT NULL, created_at TEXT NOT NULL);
     ''')
     columns = {r[1] for r in con.execute('PRAGMA table_info(prevention_positions)')}
-    for name in ('last_shown_at', 'reach', 'reach_status'):
+    for name in ('last_shown_at', 'reach', 'reach_status', 'scope'):
         if name not in columns:
             con.execute(f'ALTER TABLE prevention_positions ADD COLUMN {name} TEXT')
 
@@ -226,13 +241,6 @@ def install(app, database, reconstruct, now):
     def board_for(row):
         return reconstruct(row['initial_fen'], json.loads(row['history']))
 
-    def check(board, move):
-        best, actual, _ = evaluator.compare(board, move, nodes=300000)
-        near_drop = abs(drop(best, actual) - BLUNDER_DROP) <= DEEP_MARGIN
-        if near_drop or (best['mate'] is None and abs(best['cp'] - SAFE_CP) <= 50):
-            best, actual, _ = evaluator.compare(board, move, nodes=1200000)
-        return best, actual
-
     def explanation(row, verification):
         board = board_for(row)
         return {'move': row['original_move'], 'san': board.san(chess.Move.from_uci(row['original_move'])),
@@ -285,6 +293,11 @@ def install(app, database, reconstruct, now):
                             (json.dumps(verification), int(valid), position_id))
             if not valid:
                 return {'excluded': True, 'message': 'Il controllo approfondito non conferma un blunder evitabile: questa posizione è stata esclusa.'}
+        scope = json.loads(row['scope']) if row.get('scope') else None
+        if not scope or scope.get('version') != prevention_scope.VERSION:
+            scope = scope_of(board_for(row), row['original_move'])
+            with database() as con:
+                con.execute('UPDATE prevention_positions SET scope=? WHERE id=?', (json.dumps(scope), position_id))
         with database() as con:
             con.execute('BEGIN IMMEDIATE')
             row = find(con, position_id)
@@ -292,12 +305,16 @@ def install(app, database, reconstruct, now):
             con.execute('UPDATE prevention_positions SET last_shown_at=? WHERE id=?', (now(), position_id))
             previous = con.execute("SELECT * FROM prevention_sessions WHERE position_id=? AND status='active'", (position_id,)).fetchone()
             if previous:
-                return {'id': previous['id'], 'version': previous['guesses'], 'exposure': previous['exposure']}
+                return {'id': previous['id'], 'version': previous['guesses'], 'exposure': previous['exposure'],
+                        'scope': prevention_scope.public(scope, failures(con, previous['id']))}
             seen = con.execute('SELECT 1 FROM prevention_sessions WHERE position_id=? LIMIT 1', (position_id,)).fetchone()
             exposure = 'practice' if not training_schedule.eligible(con,'prevention',position_id,now()) else 'new' if not seen else 'review' if row['due_at'] <= now() else 'practice'
             sid = str(uuid.uuid4())
             con.execute('INSERT INTO prevention_sessions(id,position_id,created_at,exposure) VALUES(?,?,?,?)', (sid, position_id, now(), exposure))
-        return {'id': sid, 'version': 0, 'exposure': exposure}
+        return {'id': sid, 'version': 0, 'exposure': exposure, 'scope': prevention_scope.public(scope, 0)}
+
+    def failures(con, session_id):
+        return con.execute('SELECT count(*) FROM prevention_attempts WHERE session_id=? AND success=0 AND assisted=0', (session_id,)).fetchone()[0]
 
     def habit(con, position_id, session_id):
         """Earlier sessions in which the blunder of the game was played again: count and last time, or None."""
@@ -358,7 +375,8 @@ def install(app, database, reconstruct, now):
             result = finish(con, current, body, body.move, success, False)
             if not success:
                 mistakes.record(con, 'prevention', position_id, result['attemptId'], board, move, best, actual, now())
-        return {**result, 'success': success, 'assisted': False, 'move': body.move, 'san': board.san(move), 'actual': actual,
+            scope = prevention_scope.public(json.loads(current['scope']) if current['scope'] else None, failures(con, body.session_id))
+        return {**result, 'scope': scope, 'success': success, 'assisted': False, 'move': body.move, 'san': board.san(move), 'actual': actual,
                 'insight': insights.public(insights.compare(board.fen(),body.move,best,actual)),
                 'example': best if success else None,
                 'original': explanation(row, json.loads(row['verification'])) if success else None, 'habit': again,

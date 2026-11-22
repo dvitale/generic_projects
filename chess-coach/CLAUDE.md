@@ -27,7 +27,7 @@ make experimental                             # servizio del motore sperimentale
 
 - `make deploy` esegue `scripts/deploy.sh`: compila, sincronizza con rsync su `root@sparringmate.u-s.it:/opt/sparringmate`, riavvia e controlla la salute. Dettagli in `deploy/SERVER.md`.
 - Il server a volte va in timeout su SSH: l'utente può lanciare `make deploy` dal proprio terminale.
-- **Non leggere né modificare il database di produzione senza un'autorizzazione esplicita dell'utente** (dati in `/opt/sparringmate/data`).
+- **Il database di produzione si può sempre leggere** (dati in `/opt/sparringmate/data`, in sola lettura: `sqlite3 -readonly`); **non modificarlo senza un'autorizzazione esplicita dell'utente**.
 - Le migrazioni dello schema (`ALTER TABLE ... ADD COLUMN` quando la colonna manca) si applicano da sole all'avvio del servizio.
 - Le pagine HTML sono servite con `Cache-Control: no-cache`; i file in `/assets/` hanno un hash nel nome e sono immutabili. Se dopo un deploy l'interfaccia sembra vecchia, controlla prima questi header.
 

@@ -1048,6 +1048,8 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .opening-status.out-of-book small{color:var(--text);font-weight:600}
 .drill-resume{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
 .prevention-checks{padding:12px 16px}
+.prevention-scope{padding:12px 16px;border-left:4px solid #c27a00}
+.prevention-scope p{margin:6px 0}
 .prevention-checklist{margin:0 0 10px;font-size:var(--fs-sm);line-height:1.4;color:var(--text-2)}
 .prevention-checklist strong{color:var(--text)}
 .prevention-checks .row{margin:0}

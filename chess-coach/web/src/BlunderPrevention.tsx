@@ -17,8 +17,10 @@ import ScoreNote from './ScoreNote'
 interface Position {id:string;gameId:string;title:string;gameNumber?:number|null;gameCreatedAt?:string;ply:number;fen:string;turn:Color;moveNumber:number;legalMoves:string[];dueAt:string;streak:number}
 interface Reach {lapse:number;typical:number;complex:number;pending:number;inPuzzles?:number;available:boolean;description:string}
 interface Catalog {positions:Position[];stats:{firstAttempts:number;firstSuccesses:number};analyzedGames:number;reach:Reach;rule:{description:string}}
-interface Session {id:string;version:number;exposure:string;excluded?:boolean;message?:string}
-interface Result {success:boolean;assisted:boolean;closed:boolean;version:number;firstTry:boolean;move:string;san:string;actual:Evaluation;example:Evaluation|null;original:{move:string;san:string;evaluation:Evaluation}|null;message:string;insight?:Insight}
+// How many moves hold and, after failed tries, the opponent's threat and what the holding moves do (backend/prevention_scope.py).
+interface Scope {total:number;safe:number;narrow:boolean;message:string|null;threat:string|null;ways:string|null;failures:number;threatAfter:number;waysAfter:number}
+interface Session {id:string;version:number;exposure:string;excluded?:boolean;message?:string;scope?:Scope|null}
+interface Result {success:boolean;assisted:boolean;closed:boolean;version:number;firstTry:boolean;move:string;san:string;actual:Evaluation;example:Evaluation|null;original:{move:string;san:string;evaluation:Evaluation}|null;message:string;insight?:Insight;scope?:Scope|null}
 
 export default function BlunderPrevention({onArchive,onReview,onPlayMistake,onPlayFrom,startPositionId,onStarted}:{onArchive:()=>void;onReview:(id:string,ply:number)=>void;onPlayMistake?:(positionId:string,mistake:Mistake)=>void;onPlayFrom?:(fen:string,color:Color,title:string)=>void;startPositionId?:string|null;onStarted?:()=>void}) {
   const [catalog,setCatalog]=useState<Catalog|null>(null)
@@ -66,7 +68,7 @@ export default function BlunderPrevention({onArchive,onReview,onPlayMistake,onPl
     try{
       const response=await api<Result>(`/prevention/${position.id}/${move?'attempts':'reveal'}`,{session_id:session.id,version:session.version,...(move?{move}:{})})
       if(token!==operation.current)return
-      setResult(response);setSession({...session,version:response.version})
+      setResult(response);setSession({...session,version:response.version,scope:response.scope??session.scope})
       if(response.closed)setDone(d=>[...d,position.id])
       if(ticket!==null)await motion.finish(ticket,response.closed)
       else motion.show(response.move)
@@ -119,6 +121,7 @@ export default function BlunderPrevention({onArchive,onReview,onPlayMistake,onPl
             onClick={()=>onPlayFrom(position.fen,position.turn,`Blunder prevention · ${position.title} · ${position.moveNumber}${position.turn==='w'?'.':'…'}`)}>Gioca da qui col {position.turn==='w'?'Bianco':'Nero'}</button>}
           {result?.closed&&<div className="puzzle-next">{remaining.length?<button className="primary" disabled={busy} onClick={next}>Prossima posizione →</button>:<><p>Hai completato tutte le posizioni disponibili.</p><button onClick={()=>{setPosition(null);setSession(null);setResult(null)}}>Riepilogo della sessione</button></>}</div>}
         </section>
+        {session?.scope&&(session.scope.message||session.scope.threat||session.scope.ways)&&<ScopeNote scope={session.scope} closed={!!result?.closed}/>}
         <ExerciseSource title={position.title} number={position.gameNumber} createdAt={position.gameCreatedAt} fen={position.fen} disabled={busy} onReview={()=>onReview(position.gameId,position.ply)}/>
         <section className="panel"><ThinkingGuide/><p className="footnote">La mossa può perdere per una tattica o compromettere una posizione difendibile. Stockfish decide l’esito; la spiegazione distingue fatti e ipotesi.</p></section>
         <section className="panel prevention-checks" aria-label="Prima di muovere"><p className="prevention-checklist"><strong>Prima di muovere:</strong> re al sicuro? · pezzi attaccati o indifesi? · scacchi e catture dell’avversario?</p>
@@ -135,4 +138,14 @@ export default function BlunderPrevention({onArchive,onReview,onPlayMistake,onPl
       </aside>
     </div>}
   </div>
+}
+
+function ScopeNote({scope,closed}:{scope:Scope;closed:boolean}){
+  const next=!closed&&!scope.threat&&scope.narrow?`Dopo ${scope.threatAfter} tentativi sbagliati ti indico la minaccia.`:!closed&&scope.threat&&!scope.ways?`Al ${scope.waysAfter}º tentativo sbagliato ti dico che cosa fanno le mosse che reggono.`:''
+  return <section className="panel prevention-scope" aria-label="Cosa cercare"><span className="eyebrow">COSA CERCARE</span>
+    {scope.message&&<p className="prevention-narrow"><strong>{scope.message}</strong></p>}
+    {scope.threat&&<p className="prevention-threat">{scope.threat}</p>}
+    {scope.ways&&<p className="prevention-ways">{scope.ways}</p>}
+    {next&&<p className="footnote">{next}</p>}
+  </section>
 }
