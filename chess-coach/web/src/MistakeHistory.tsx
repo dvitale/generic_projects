@@ -7,6 +7,7 @@ import ScoreNote from './ScoreNote'
 import ChessInsights,{ReasoningSections,type Insight,type Reasoning} from './ChessInsights'
 import MistakeComparison,{type Comparison} from './MistakeComparison'
 import FloatingPanel from './FloatingPanel'
+import MiniBoard from './MiniBoard'
 
 export interface Mistake {id:number;fen:string;move:string;san:string;createdAt:string;lossCp:number|null;actual:Evaluation;reference:Pick<Evaluation,'cp'|'mate'>;insight?:Insight}
 interface Explanation {explanation:{reason:string;continuation:string;lesson:string;sharedIdea?:string;difference?:string;alternative?:string}&Reasoning;comparison?:Comparison;explanationSource?:string;cached:boolean;provider:string}
@@ -36,7 +37,7 @@ function MistakeRow({mistake:m,path,onPlay}:{mistake:Mistake;path:string;onPlay?
       <ChessInsights insight={m.insight} compact/>
     </details>
     {error&&<p role="alert" className="error-text">{error}</p>}
-    {expanded&&response&&<FloatingPanel title={`Perché ${m.san} non va`} onClose={()=>setExpanded(false)}><div className="mistake-explanation"><strong>Che cosa cambia rispetto all’alternativa</strong>
+    {expanded&&response&&<FloatingPanel title={`Perché ${m.san} non va`} onClose={()=>setExpanded(false)}><div className="mistake-explanation"><div className="mistake-position"><MiniBoard fen={m.fen} orientation={mover}/><small>La spiegazione parla di questa posizione, quella in cui hai provato <strong>{m.san}</strong>: la scacchiera grande può mostrare un’altra mossa.</small></div><strong>Che cosa cambia rispetto all’alternativa</strong>
       {response.explanation.sharedIdea&&<p><strong>Perché possono sembrare simili. </strong>{response.explanation.sharedIdea}</p>}
       {response.explanation.difference&&<p className="hint"><strong>Il dettaglio decisivo. </strong>{response.explanation.difference}</p>}
       <p>{response.explanation.reason}</p>

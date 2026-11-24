@@ -6,7 +6,6 @@ import PanelTabs from './PanelTabs'
 import PgnExport from './PgnExport'
 import {useMoveTime} from './useMoveTime'
 import { api } from './api'
-import {ThinkingGuide} from './ChessInsights'
 import { paceServerReply } from './engine/play'
 import type { Color, Game } from './types'
 import MiniBoard from './MiniBoard'
@@ -127,7 +126,7 @@ export default function Drills({onReview,startTemplateId,onStarted,startLineId,o
         {endgames.length>0&&<><h2 className="group-title">Finali</h2><div className="drill-catalog">{endgames.map(card)}</div></>}
       </>
     })()}
-    <section className="panel drill-method"><ThinkingGuide/><p className="muted">Scegli prima un obiettivo; dopo ogni risposta di Maia ricontrolla scacchi, catture e minacce. In revisione vedrai separati gli errori di piano e quelli di calcolo.</p></section>
+    <section className="panel drill-method"><p className="muted">Scegli prima un obiettivo; dopo ogni risposta di Maia ricontrolla scacchi, catture e minacce. In revisione vedrai separati gli errori di piano e quelli di calcolo.</p></section>
     </div>
   </div>
 }

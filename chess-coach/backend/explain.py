@@ -211,6 +211,21 @@ def refutation(board, played, positions, pv, lost):
     target = after.piece_at(reply.to_square)
     landing = reply.to_square
     forked = fork(answer, landing, hitter, me)
+    lost_kinds = {p.piece_type for p in lost}
+    # A reply that also uncovers a slider on a piece the line really loses, worth more than what it forks, is a discovered
+    # attack: Qxd3 Bxf2+ forks king and rook, but the point is the queen in d3 left to the queen in d8 (#88, move 15).
+    forked_value = max((value(answer.piece_at(s)) for s in forked if answer.piece_at(s).piece_type != chess.KING), default=0)
+    for square in chess.SquareSet(answer.occupied_co[me]):
+        piece = answer.piece_at(square)
+        if piece.piece_type not in lost_kinds or not 3 <= value(piece) or value(piece) <= forked_value or not unsafe(answer, square):
+            continue
+        slider = next((a for a in answer.attackers(not me, square)
+                       if a != landing and reply.from_square in chess.SquareSet(chess.between(a, square))), None)
+        if slider is not None:
+            check = 'dà scacco, ' if answer.is_check() else ''
+            then = f": devi rispondere allo scacco e non puoi salvar{pronoun(piece)}" if answer.is_check() else ''
+            return 'discovered', (f"{lead} {reply_text} {check}sposta {the(hitter)} e scopre {the(answer.piece_at(slider))} in {chess.square_name(slider)}, "
+                                  f"che attacca {the(piece)} in {chess.square_name(square)} (attacco di scoperta){then}."), [chess.square_name(slider), chess.square_name(square)]
     if forked:
         listed = [f"{the(answer.piece_at(s))} in {chess.square_name(s)}" for s in forked]
         kind = 'forchetta' if hitter.piece_type in (chess.KNIGHT, chess.PAWN) else 'attacco doppio'
@@ -246,7 +261,6 @@ def refutation(board, played, positions, pv, lost):
             return 'skewer', (f"{lead} {reply_text} dà scacco al re e, quando il re si sposta, {the(hitter)} cattura "
                               f"{the(prize)} in {chess.square_name(behind)} (infilata)."), [chess.square_name(landing), chess.square_name(behind)]
     # Pieces the line actually loses come first; a short line may stop before the loss.
-    lost_kinds = {p.piece_type for p in lost}
     candidates = sorted((s for s in chess.SquareSet(answer.occupied_co[me]) if value(answer.piece_at(s)) >= 3 and answer.piece_at(s).piece_type != chess.KING),
                         key=lambda s: (answer.piece_at(s).piece_type not in lost_kinds, s != move.to_square, -value(answer.piece_at(s))))
     # When the line does lose a piece, a pinned or cornered piece it never loses is not the reason.
@@ -261,8 +275,8 @@ def refutation(board, played, positions, pv, lost):
         piece = answer.piece_at(square)
         for slider in answer.attackers(not me, square):
             if slider != landing and reply.from_square in chess.SquareSet(chess.between(slider, square)) and unsafe(answer, square):
-                return 'discovered', (f"{lead} {reply_text} sposta {the(hitter)} e scopre l’attacco di {the(answer.piece_at(slider))} "
-                                      f"su {the(piece)} in {chess.square_name(square)} (attacco di scoperta)."), [chess.square_name(slider), chess.square_name(square)]
+                return 'discovered', (f"{lead} {reply_text} sposta {the(hitter)} e scopre {the(answer.piece_at(slider))} in {chess.square_name(slider)}, "
+                                      f"che attacca {the(piece)} in {chess.square_name(square)} (attacco di scoperta)."), [chess.square_name(slider), chess.square_name(square)]
         if answer.is_pinned(me, square) and unsafe(answer, square):
             return 'pin', (f"{lead} {reply_text} inchioda {the(piece)} in {chess.square_name(square)} al re: non può spostarsi "
                            f"e viene {agree(piece, 'pers')}."), [chess.square_name(square)]

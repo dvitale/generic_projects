@@ -1,6 +1,7 @@
 """Personal blunder avoidance: absolute safety, independent of best-move matching."""
 import hashlib
 import json
+import re
 import threading
 import time
 import uuid
@@ -155,6 +156,11 @@ activity = [time.monotonic()]
 position_locks = {}
 locks_guard = threading.Lock()
 failed = set()
+
+
+def code_of(game_number, board):
+    """Visible name of a position, as for puzzles (main.puzzle_code): game number, move number and side to move, '88-13B'."""
+    return None if game_number is None else f"{game_number}-{board.fullmove_number}{'B' if board.turn else 'N'}"
 
 
 def touch():
@@ -329,19 +335,35 @@ def install(app, database, reconstruct, now):
 
     diagnosis.register('prevention', diagnosis_position)
 
+    def view(row):
+        board = board_for(row)
+        return {'id': row['id'], 'gameId': row['game_id'], 'title': row['title'], 'ply': row['ply'], 'code': code_of(row['game_number'], board),
+                'gameCreatedAt': row['game_created_at'], 'gameNumber': row['game_number'],
+                'fen': board.fen(), 'turn': 'w' if board.turn else 'b', 'moveNumber': board.fullmove_number,
+                'legalMoves': [m.uci() for m in board.legal_moves], 'dueAt': row['due_at'], 'streak': row['streak']}
+
+    @app.get('/api/prevention/code/{code}')
+    def by_code(code: str):
+        """Any enabled position, listed or not, from its code ('#88-13B', 'BLUNDER #88-13b')."""
+        match = re.fullmatch(r'(?:BLUNDER|PUZZLE)?\s*#?\s*(\d+)\s*-\s*(\d+)\s*([BNW])', code.strip().upper())
+        if match is None:
+            raise HTTPException(422, 'Codice non valido: scrivi per esempio #88-13B (partita, mossa, B o N).')
+        wanted = f"{match[1]}-{match[2]}{'B' if match[3] in 'BW' else 'N'}"
+        with database() as con:
+            rows = con.execute('''SELECT p.*,g.title,g.number AS game_number,g.created_at AS game_created_at FROM prevention_positions p
+                JOIN games g ON g.id=p.game_id WHERE g.number=? AND p.enabled=1''', (int(match[1]),)).fetchall()
+        row = next((r for r in rows if code_of(r['game_number'], board_for(r)) == wanted), None)
+        if row is None:
+            raise HTTPException(404, f'Nessuna posizione di Blunder prevention con codice #{wanted}.')
+        return view(row)
+
     @app.get('/api/prevention')
     def catalog():
         with database() as con:
             rows = con.execute('''SELECT p.*,g.title,g.number AS game_number,g.created_at AS game_created_at FROM prevention_positions p JOIN games g ON g.id=p.game_id
                 WHERE '''+training_schedule.PREVENTION_LISTED.format('p.')+'''
                 ORDER BY p.due_at<=? DESC, p.last_shown_at IS NOT NULL, p.last_shown_at, p.due_at, p.id''', (now(),)).fetchall()
-            items = []
-            for row in rows:
-                board = board_for(row)
-                items.append({'id': row['id'], 'gameId': row['game_id'], 'title': row['title'], 'ply': row['ply'],
-                              'gameCreatedAt': row['game_created_at'], 'gameNumber': row['game_number'],
-                              'fen': board.fen(), 'turn': 'w' if board.turn else 'b', 'moveNumber': board.fullmove_number,
-                              'legalMoves': [m.uci() for m in board.legal_moves], 'dueAt': row['due_at'], 'streak': row['streak']})
+            items = [view(row) for row in rows]
             stats = con.execute('''SELECT count(*) AS firstAttempts,coalesce(sum(a.success),0) AS firstSuccesses
                 FROM prevention_attempts a JOIN prevention_sessions s ON s.id=a.session_id
                 WHERE a.is_first=1 AND a.assisted=0 AND s.exposure IN ('new','review')''').fetchone()

@@ -329,3 +329,14 @@ def test_the_background_loop_waits_until_the_app_is_idle(client,monkeypatch):
     time.sleep(0.15);still=len(done)
     time.sleep(0.5);stop.set();loop.join(2)
     assert busy==0 and still==0 and done
+
+
+def test_a_position_has_a_code_like_puzzles_and_opens_from_it(client):
+    game,p=seed(client)
+    number=client.get(f"/api/games/{game['id']}").json()['number']
+    assert p['code']==f"{number}-1B"
+    for text in (f"#{number}-1B",f"BLUNDER #{number}-1b",f"{number}-1W"):
+        r=client.get('/api/prevention/code/'+text.replace('#','%23'))
+        assert r.status_code==200 and r.json()['id']==p['id'],(text,r.text)
+    assert client.get(f'/api/prevention/code/%23{number}-2B').status_code==404
+    assert client.get('/api/prevention/code/abc').status_code==422

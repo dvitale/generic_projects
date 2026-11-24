@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api } from './api'
 import type { Game } from './types'
-import ChessInsights,{ReasoningSections,ThinkingGuide,type Insight,type Reasoning} from './ChessInsights'
+import ChessInsights,{ReasoningSections,type Insight,type Reasoning} from './ChessInsights'
 
 interface Review {
   provider:string; model:string; createdAt:string; reflection:string; cached:boolean;
@@ -31,7 +31,6 @@ export default function TutorPanel({game,disabled,onPosition,onPuzzle,onDrill}:{
   return <section className="panel tutor-panel">
     <span className="eyebrow">TUTOR DEEPSEEK</span><h2>Ragioniamo sulle tue scelte</h2>
     <p className="muted">Stockfish verifica le varianti. Il tutor ti aiuta a interpretarle e a scegliere cosa allenare.</p>
-    <ThinkingGuide/>
     <label className="field-label">Che cosa avevi in mente? <small>Facoltativo: indica anche la mossa.</small>
       <textarea aria-label="Il tuo ragionamento" maxLength={2000} rows={3} value={reflection} disabled={busy} onChange={e=>setReflection(e.target.value)} placeholder="Per esempio: volevo attaccare il re, ma non avevo previsto la risposta…"/>
     </label>

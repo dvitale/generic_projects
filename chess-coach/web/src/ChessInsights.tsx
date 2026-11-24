@@ -8,14 +8,6 @@ export interface Insight {
 }
 export interface Reasoning {tactical?:string;positional?:string;strategicPlan?:string;uncertainty?:string}
 
-export function ThinkingGuide(){
-  return <details className="thinking-guide"><summary>Tattica, posizione e strategia: cosa cambia?</summary><dl>
-    <dt>Tattica · cosa succede concretamente?</dt><dd>Calcola scacchi, catture, minacce e difese di entrambi i colori, comprese le risposte intermedie.</dd>
-    <dt>Posizione · che cosa è migliorato o peggiorato?</dt><dd>Confronta attività dei pezzi, struttura pedonale, centro, colonne e sicurezza del re.</dd>
-    <dt>Strategia · quale piano seguire?</dt><dd>Scegli un obiettivo legato alla posizione e controlla che le risposte tattiche avversarie lo permettano.</dd>
-  </dl><p>“Blunder” descrive la gravità del peggioramento, non la sua causa. Un calo di 2 punti di valutazione non significa aver perso due pedoni. Una variante breve senza catture non dimostra che l’errore sia strategico.</p></details>
-}
-
 export function ReasoningSections({value}:{value:Reasoning}){
   if(!value.tactical&&!value.positional&&!value.strategicPlan)return <p className="footnote">Spiegazione salvata con il formato precedente. Aggiorna il confronto per distinguere tattica, posizione e piano.</p>
   return <div className="reasoning-sections">

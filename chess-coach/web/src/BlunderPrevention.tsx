@@ -8,13 +8,14 @@ import LichessAnalysis from './LichessAnalysis'
 import ExerciseSource from './ExerciseSource'
 import MistakeHistory,{type Mistake} from './MistakeHistory'
 import {useTrainingMove} from './useTrainingMove'
-import ChessInsights,{ThinkingGuide,type Insight} from './ChessInsights'
+import ChessInsights,{type Insight} from './ChessInsights'
 import {api} from './api'
 import type {Color,Evaluation,Practice} from './types'
 import {objectiveScore} from './evalText'
 import ScoreNote from './ScoreNote'
+import PuzzleCode from './PuzzleCode'
 
-interface Position {id:string;gameId:string;title:string;gameNumber?:number|null;gameCreatedAt?:string;ply:number;fen:string;turn:Color;moveNumber:number;legalMoves:string[];dueAt:string;streak:number}
+interface Position {id:string;gameId:string;title:string;code?:string|null;gameNumber?:number|null;gameCreatedAt?:string;ply:number;fen:string;turn:Color;moveNumber:number;legalMoves:string[];dueAt:string;streak:number}
 interface Reach {lapse:number;typical:number;complex:number;pending:number;inPuzzles?:number;available:boolean;description:string}
 interface Catalog {positions:Position[];stats:{firstAttempts:number;firstSuccesses:number};analyzedGames:number;reach:Reach;rule:{description:string}}
 // How many moves hold and, after failed tries, the opponent's threat and what the holding moves do (backend/prevention_scope.py).
@@ -102,7 +103,7 @@ export default function BlunderPrevention({onArchive,onReview,onPlayMistake,onPl
   return <div className="prevention">
     {error&&<div className="alert" role="alert">{error}<button disabled={busy} onClick={()=>position?void open(position):void refresh().catch(e=>setError(e.message))}>Riprova</button></div>}
     {notice&&<div className="notice" role="status">{notice}</div>}
-    <div className="prevention-summary"><span><strong>{catalog?.positions.length??'—'}</strong> tue posizioni</span><span><strong>{catalog?.stats.firstSuccesses??0} / {catalog?.stats.firstAttempts??0}</strong> primi tentativi riusciti senza aiuti</span><span>{done.length} completate o escluse in questa sessione</span></div>
+    <div className="prevention-summary"><span><strong>{catalog?.positions.length??'—'}</strong> tue posizioni</span><span><strong>{catalog?.stats.firstSuccesses??0} / {catalog?.stats.firstAttempts??0}</strong> primi tentativi riusciti senza aiuti</span><span>{done.length} completate o escluse in questa sessione</span><PuzzleCode<Position> disabled={busy} onOpen={p=>void open(p)} path="/prevention/code/" label="Codice della posizione" form="Apri una posizione dal codice" placeholder="#88-13B"/></div>
     {!position?<section className="panel prevention-intro"><span className="eyebrow">COME FUNZIONA</span><h2>Evita di nuovo lo stesso blunder</h2><p>Ti riproponiamo la posizione prima del tuo errore. Basta non ripetere l’abbaglio: va bene qualsiasi mossa che eviti il blunder della partita senza commetterne un altro, anche se Stockfish ne preferisce una migliore.</p>
       {!catalog?<p role="status">Caricamento delle tue posizioni…</p>:remaining.length?<button className="primary" disabled={busy} onClick={next}>Inizia Blunder prevention →</button>:<><p>{catalog.positions.length?'Hai completato tutte le posizioni disponibili in questa sessione.':'Nessun blunder evitabile disponibile. Gioca o importa una partita, seleziona il tuo colore e avvia Analizza partita: le posizioni adatte appariranno qui.'}</p>{catalog.positions.length>0&&<button onClick={()=>{setDone([]);void open(catalog.positions[0])}}>Ripeti come pratica</button>}<button onClick={onArchive}>Apri le tue partite</button></>}
       <InfoNote summary="Quali mosse sono accettate"><p>{catalog?.rule.description} Le posizioni già perse prima dell’errore vengono escluse. Il primo accesso include una verifica Stockfish approfondita.</p></InfoNote>
@@ -122,8 +123,7 @@ export default function BlunderPrevention({onArchive,onReview,onPlayMistake,onPl
           {result?.closed&&<div className="puzzle-next">{remaining.length?<button className="primary" disabled={busy} onClick={next}>Prossima posizione →</button>:<><p>Hai completato tutte le posizioni disponibili.</p><button onClick={()=>{setPosition(null);setSession(null);setResult(null)}}>Riepilogo della sessione</button></>}</div>}
         </section>
         {session?.scope&&(session.scope.message||session.scope.threat||session.scope.ways)&&<ScopeNote scope={session.scope} closed={!!result?.closed}/>}
-        <ExerciseSource title={position.title} number={position.gameNumber} createdAt={position.gameCreatedAt} fen={position.fen} disabled={busy} onReview={()=>onReview(position.gameId,position.ply)}/>
-        <section className="panel"><ThinkingGuide/><p className="footnote">La mossa può perdere per una tattica o compromettere una posizione difendibile. Stockfish decide l’esito; la spiegazione distingue fatti e ipotesi.</p></section>
+        <ExerciseSource code={position.code?`BLUNDER #${position.code}`:null} title={position.title} number={position.gameNumber} createdAt={position.gameCreatedAt} fen={position.fen} disabled={busy} onReview={()=>onReview(position.gameId,position.ply)}/>
         <section className="panel prevention-checks" aria-label="Prima di muovere"><p className="prevention-checklist"><strong>Prima di muovere:</strong> re al sicuro? · pezzi attaccati o indifesi? · scacchi e catture dell’avversario?</p>
           {!result?.closed&&<div className="row"><button disabled={busy||!session||diagnosing===session.id} onClick={()=>setDiagnosing(session!.id)}>Mostra una mossa sicura</button><button disabled={busy||!remaining.length} onClick={()=>{setDone(d=>[...d,position.id]);next()}}>Salta posizione</button></div>}
           <div className="prevention-notes"><InfoNote summary="Quali mosse sono accettate"><p>{catalog?.rule.description} I valori sono stime del motore. <ScoreNote/></p></InfoNote>

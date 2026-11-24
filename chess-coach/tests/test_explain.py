@@ -74,7 +74,7 @@ def test_small_losses_and_best_moves_have_no_explanation():
 def test_insights_carry_the_explanation():
     b = chess.Board('4r1k1/5ppp/8/4B3/8/8/5PPP/6K1 w - - 0 1')
     result = insights.public(insights.compare(b.fen(), 'h2h3', value(b, ['e5c3', 'e8e2'], 0), value(b, ['h2h3', 'e8e5'], -400)))
-    assert insights.VERSION == 10 and result['explanation']['motif'] == 'ignored_threat'
+    assert insights.VERSION == 11 and result['explanation']['motif'] == 'ignored_threat'
 
 
 def test_a_line_cut_in_the_middle_of_an_exchange_does_not_hide_a_lost_piece():
@@ -151,3 +151,13 @@ def test_a_pin_that_wins_nothing_yet_is_named_with_what_saving_the_piece_costs()
     assert result['motif'] == 'pressure' and result['title'] == 'Pezzo inchiodato' and result['focus'] == ['c3', 'b4']
     assert result['text'].startswith('Dopo Nc3, 10… Bb4 inchioda il cavallo in c3 al re: è attaccato da due pezzi e difeso da uno solo.')
     assert result['text'].endswith('11. a3 Bxc3+ 12. bxc3 Qd5 13. Qb5 O-O-O 14. Qxd5 Rxd5 e ti restano pedoni doppiati in colonna c e un pedone isolato in a3.')
+
+
+def test_a_check_that_uncovers_an_attack_on_the_queen_is_a_discovered_attack_not_a_fork():
+    # Game 88, 15. Qxd3?: 15... Bxf2+ also hits king and rook, but the point is the queen in d8 now seeing the queen in d3.
+    fen = 'r2q1rk1/1p2npp1/p1b1p2p/4P3/1PPb4/N2p1N1P/P4PP1/1RBQR1K1 w - - 1 15'
+    result = why(fen, ['b1b3', 'c6f3', 'd1f3', 'e7c6', 'b3d3', 'c6b4', 'd3b3', 'd4c5'],
+                 ['d1d3', 'd4f2', 'g1f2', 'd8d3', 'b1b2', 'c6f3', 'b2d2', 'd3h7'], best_cp=-10, actual_cp=-864)
+    assert result['motif'] == 'discovered' and result['focus'] == ['d8', 'd3']
+    assert result['text'] == ('Qxd3 prende un pedone, ma 15… Bxf2+ dà scacco, sposta l’alfiere e scopre la donna in d8, che attacca '
+                              'la donna in d3 (attacco di scoperta): devi rispondere allo scacco e non puoi salvarla.')

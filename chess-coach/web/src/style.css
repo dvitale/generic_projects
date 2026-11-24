@@ -435,11 +435,7 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .comparison-replay summary{font-weight:600}
 
 /* Insights and tutor */
-.thinking-guide{font-size:var(--fs-sm);line-height:1.55;margin:4px 0 8px}
-.thinking-guide summary,.chess-insight summary{font-weight:600}
-.thinking-guide dt{font-weight:700;margin-top:8px}
-.thinking-guide dd{margin:2px 0 8px}
-.thinking-guide p{color:var(--text-2)}
+.chess-insight summary{font-weight:600}
 .chess-insight{margin:12px 0;font-size:var(--fs-sm);line-height:1.6;overflow-wrap:anywhere}
 .chess-insight ul{padding-left:18px;max-height:260px;overflow:auto}
 .chess-insight h4,.reasoning-sections h4{margin:12px 0 4px}
@@ -1076,3 +1072,7 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .note-example{white-space:pre-wrap;margin:4px 0}
 .notes-search{display:flex;gap:6px;align-items:center}
 .puzzle-solution .note-form{margin-top:8px}
+/* Explanation of a wrong try: the position it talks about, since the main board may show another move. */
+.mistake-position{display:flex;gap:10px;align-items:center;margin:0 0 10px}
+.mistake-position .mini-board{width:140px;flex:none}
+.mistake-position small{color:var(--muted)}
