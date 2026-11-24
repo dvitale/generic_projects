@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import Board,{type AnalysisArrow} from './Board'
 import InfoNote from './InfoNote'
-import LessonWalk,{type WalkItem} from './LessonWalk'
+import LessonWalk,{WalkReader,type WalkItem} from './LessonWalk'
 import {api} from './api'
 import {objectiveScore} from './evalText'
 import ScoreNote from './ScoreNote'
@@ -33,13 +33,13 @@ export default function Lessons({onPlayFrom}:{onPlayFrom?:PlayFrom}={}){
   const [overview,setOverview]=useState<Overview|null>(null),[lesson,setLesson]=useState<Lesson|null>(null)
   const [answer,setAnswer]=useState<Answer|null>(null),[shown,setShown]=useState(0)
   const [busy,setBusy]=useState(false),[error,setError]=useState('')
-  const [walks,setWalks]=useState<WalkItem[]>([]),[walk,setWalk]=useState<{item:WalkItem;start:Parameters<typeof LessonWalk>[0]['start']}|null>(null)
+  const [walks,setWalks]=useState<WalkItem[]>([]),[walk,setWalk]=useState<{item:WalkItem;start:WalkStart}|null>(null),[reading,setReading]=useState<WalkItem|null>(null)
   const orientation=useBoardOrientation(lesson?.turn??'w')
   const load=()=>Promise.all([api<Overview>('/lessons').then(setOverview),api<{walks:WalkItem[]}>('/lesson-walks').then(r=>setWalks(r.walks))]).catch(e=>setError(e.message))
   async function follow(item:WalkItem,resume:boolean,ply?:number){
     setBusy(true);setError('')
     try{setWalk({item,start:await (resume&&item.current?api<WalkStart>(`/lesson-walks/${item.id}/runs/${item.current.id}`):api<WalkStart>(`/lesson-walks/${item.id}/start`,ply===undefined?{}:{ply}))})
-      setLesson(null);setAnswer(null)}
+      setLesson(null);setAnswer(null);setReading(null)}
     catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   useEffect(()=>{void load()},[])
@@ -63,6 +63,7 @@ export default function Lessons({onPlayFrom}:{onPlayFrom?:PlayFrom}={}){
   const footer=overview&&<InfoNote summary="Fonte e metodo"><p>{overview.source.note}</p>
     <p>Le mosse accettate sono scelte per l’obiettivo della lezione: la mossa della partita e le alternative coerenti con la stessa idea. La valutazione di Stockfish (profondità fissa, punteggio oggettivo: positivo se è avanti il Bianco) è mostrata a parte e non decide l’esito: libro e motore non sempre coincidono.</p>
     <p>Ripasso: una risposta giusta senza indizi sposta la lezione al passo successivo ({overview.intervalHours.slice(0,4).map(h=>h<24?`${h} ore`:`${h/24} giorni`).join(', ')}…); un errore o un indizio la ripropone dopo 4 ore. Le risposte date prima della scadenza sono solo pratica.</p></InfoNote>
+  if(reading&&!walk)return <WalkReader walk={reading} onPlayFrom={onPlayFrom} onExit={()=>setReading(null)} onGuess={ply=>void follow(reading,false,ply)}/>
   if(walk)return <LessonWalk walk={walk.item} start={walk.start} onPlayFrom={onPlayFrom} onExit={()=>{setWalk(null);void load()}}/>
   if(!lesson)return <section className="panel lessons-intro">
     <span className="eyebrow">PERCORSO GUIDATO · DAL LIBRO</span>
@@ -73,10 +74,10 @@ export default function Lessons({onPlayFrom}:{onPlayFrom?:PlayFrom}={}){
     {overview?.next&&<button className="primary" disabled={busy} onClick={()=>void open(overview.next!)}>{overview.due?'Inizia il ripasso →':'Inizia la prossima →'}</button>}
     {overview&&<ol className="exercise-list lesson-list" aria-label="Lezioni">{overview.lessons.filter(item=>item.status!=='done').map(item=><li key={item.id}><button disabled={busy} onClick={()=>void open(item.id)}>
       <strong><span className={`kind-tag lesson-${item.status}`}>{statusText(item)}</span> {item.theme}</strong><small>{item.title} · partita {item.game}, p. {item.page}</small></button></li>)}</ol>}
-    {walks.some(w=>!w.completed)&&<div className="walk-list"><h3>Segui la partita</h3>{walks.filter(w=>!w.completed).map(w=><WalkCard key={w.id} w={w} busy={busy} onFollow={follow} onComplete={complete}/>)}</div>}
+    {walks.some(w=>!w.completed)&&<div className="walk-list"><h3>Segui la partita</h3>{walks.filter(w=>!w.completed).map(w=><WalkCard key={w.id} w={w} busy={busy} onFollow={follow} onRead={setReading} onComplete={complete}/>)}</div>}
     {walks.some(w=>w.completed)&&<details className="walk-list walk-done"><summary>Partite completate ({walks.filter(w=>w.completed).length})</summary>
       <p className="footnote">Le loro lezioni non tornano in ripasso. Puoi sempre seguirle di nuovo o riattivarle.</p>
-      {walks.filter(w=>w.completed).map(w=><WalkCard key={w.id} w={w} busy={busy} onFollow={follow} onComplete={complete}/>)}</details>}
+      {walks.filter(w=>w.completed).map(w=><WalkCard key={w.id} w={w} busy={busy} onFollow={follow} onRead={setReading} onComplete={complete}/>)}</details>}
     {footer}
   </section>
   const best=answer?.engine.lines[0]
@@ -130,12 +131,13 @@ export default function Lessons({onPlayFrom}:{onPlayFrom?:PlayFrom}={}){
   </div>
 }
 
-function WalkCard({w,busy,onFollow,onComplete}:{w:WalkItem;busy:boolean;onFollow:(w:WalkItem,resume:boolean)=>void;onComplete:(game:number,done:boolean)=>void}){
+function WalkCard({w,busy,onFollow,onRead,onComplete}:{w:WalkItem;busy:boolean;onFollow:(w:WalkItem,resume:boolean)=>void;onRead:(w:WalkItem)=>void;onComplete:(game:number,done:boolean)=>void}){
   return <div className="walk-card" aria-label={`Partita ${w.game}`}>
     <div><strong>Partita {w.game}: {w.title}</strong><small>{w.event} · {w.opening} · {w.result} · giochi con {w.side==='w'?'il Bianco':'il Nero'}, {w.total} mosse</small>
       <p>{w.summary}</p>
-      {(w.current||w.best)&&<small>{w.current?`In corso${w.current.fromNumber>1?` dalla mossa ${w.current.fromNumber}`:''}: ${w.current.answered} di ${w.current.total} mosse, ${w.current.found} trovate.`:''}{w.best?` Migliore: ${w.best.found} su ${w.total}.`:''}</small>}</div>
+      {(w.current||w.best)&&<small>{w.current?`In corso${w.current.fromNumber>1?` dalla mossa ${w.current.fromNumber}`:''}: ${w.current.answered+w.current.shown} di ${w.current.total} mosse, ${w.current.found} trovate.`:''}{w.best?` Migliore: ${w.best.found} su ${w.total}.`:''}</small>}</div>
     <div className="walk-actions">{w.current&&<button className="primary" disabled={busy} onClick={()=>onFollow(w,true)}>Riprendi →</button>}
       <button className={w.current||w.completed?undefined:'primary'} disabled={busy} onClick={()=>onFollow(w,false)}>{w.current||w.last?'Ricomincia':'Segui la partita →'}</button>
+      <button disabled={busy} title="Scorri tutta la partita con le note del libro, senza indovinare le mosse" onClick={()=>onRead(w)}>Leggi la partita</button>
       <button disabled={busy} title={w.completed?'Le lezioni di questa partita tornano in ripasso':'La partita e le sue lezioni escono dal ripasso e dall’elenco'} onClick={()=>onComplete(w.game,!w.completed)}>{w.completed?'Riattiva':'Segna come completata'}</button></div></div>
 }

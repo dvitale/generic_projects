@@ -1078,3 +1078,7 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .mistake-position small{color:var(--muted)}
 .walk-done>summary{font-weight:600;cursor:pointer}
 .walk-done[open]{display:grid;gap:10px}
+.walk-moves{max-height:240px;overflow:auto;overscroll-behavior:contain;margin-top:10px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface)}
+.walk-moves .move-history-row button{font-weight:500;color:var(--text-2)}
+.walk-moves .move-history-row button.walk-guessed{font-weight:700;color:var(--text)}
+.walk-move h3{margin:4px 0 6px}

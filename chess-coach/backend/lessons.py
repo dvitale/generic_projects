@@ -379,23 +379,28 @@ def init_walk_schema(con):
       verdict TEXT NOT NULL, hints INTEGER NOT NULL, success INTEGER NOT NULL, counted INTEGER NOT NULL);
     ''')
     # first_ply: a run can start from a lesson, in the middle of the game; only the moves from there on are scored.
-    if 'first_ply' not in {r[1] for r in con.execute('PRAGMA table_info(lesson_walk_runs)')}:
+    columns = {r[1] for r in con.execute('PRAGMA table_info(lesson_walk_runs)')}
+    if 'first_ply' not in columns:
         con.execute('ALTER TABLE lesson_walk_runs ADD COLUMN first_ply INTEGER NOT NULL DEFAULT 0')
+    # shown: moves the player asked to see without guessing; they move the run on but are not scored.
+    if 'shown' not in columns:
+        con.execute('ALTER TABLE lesson_walk_runs ADD COLUMN shown INTEGER NOT NULL DEFAULT 0')
 
 
 def install_walks(app, database, now):
     class WalkAnswer(BaseModel):
         run: str = Field(min_length=1, max_length=64)
         ply: int = Field(ge=0, le=1000)
-        move: str = Field(min_length=4, max_length=5)
+        move: str | None = Field(default=None, min_length=4, max_length=5)
         hints: int = Field(ge=0, le=HINTS)
+        show: bool = False
 
     def run_view(row, walk):
         if row is None:
             return None
         plies = walk_plies(walk)
         return {'id': row['id'], 'startedAt': row['started_at'], 'finishedAt': row['finished_at'], 'nextPly': row['next_ply'],
-                'answered': row['answered'], 'found': row['found'], 'clean': row['clean'], 'firstPly': row['first_ply'],
+                'answered': row['answered'], 'found': row['found'], 'clean': row['clean'], 'shown': row['shown'], 'firstPly': row['first_ply'],
                 'fromNumber': plies.index(row['first_ply']) + 1 if row['first_ply'] in plies else 1,
                 'total': len([p for p in plies if p >= row['first_ply']])}
 
@@ -457,6 +462,21 @@ def install_walks(app, database, now):
             run = run_view(run_row(con, walk, run_id), walk)
         return step(walk, first, run)
 
+    @app.get('/api/lesson-walks/{walk_id}/moves')
+    def walk_moves(walk_id: str):
+        """The whole game with every note, for reading it or browsing the moves already played."""
+        walk, board, moves = walk_by_id(walk_id), chess.Board(), []
+        for ply, entry in enumerate(walk['moves']):
+            item = walk_reply(walk, ply, board)
+            guessed = (ply % 2 == 0) == (walk['side'] == 'w')
+            lesson = lesson_by_id(entry['lesson']) if guessed and entry.get('lesson') else None
+            board.push_san(entry['san'])
+            moves.append({**item, 'guessed': guessed, 'fen': board.fen(), 'lesson': lesson['id'] if lesson else None,
+                          'explanation': lesson['explanation'] if lesson else entry['note'],
+                          'bookIdea': (lesson['bookIdea'] if lesson else entry.get('book')) if guessed else None,
+                          'engineNote': (lesson or {}).get('engineNote') or entry.get('engineNote')})
+        return {'walk': walk['id'], 'moves': moves, 'result': walk.get('result'), 'ending': walk.get('ending')}
+
     @app.get('/api/lesson-walks/{walk_id}/runs/{run_id}')
     def walk_resume(walk_id: str, run_id: str, ply: int | None = None):
         walk = walk_by_id(walk_id)
@@ -473,15 +493,19 @@ def install_walks(app, database, now):
         if body.ply not in plies:
             raise HTTPException(422, 'Questa mossa non tocca a te')
         board = replay([m['san'] for m in walk['moves'][:body.ply]])
-        try:
-            move = chess.Move.from_uci(body.move)
-        except ValueError:
-            raise HTTPException(422, 'Mossa non valida')
+        entry, lesson, _, _, accepted = walk_step(walk, body.ply)
+        # Showing the move answers with the game move, but neither scores it nor counts it as found.
+        if body.show:
+            move = board.parse_san(entry['san'])
+        else:
+            try:
+                move = chess.Move.from_uci(body.move or '')
+            except ValueError:
+                raise HTTPException(422, 'Mossa non valida')
         if move not in board.legal_moves:
             raise HTTPException(422, 'Mossa illegale in questa posizione')
-        entry, lesson, _, _, accepted = walk_step(walk, body.ply)
         san = board.san(move)
-        verdict = accepted[san]['verdict'] if san in accepted else 'other'
+        verdict = 'shown' if body.show else accepted[san]['verdict'] if san in accepted else 'other'
         success = verdict in SUCCESS
         analysis = entry['engine']
         if san in analysis['moves']:
@@ -498,9 +522,10 @@ def install_walks(app, database, now):
                         (str(uuid.uuid4()), body.run, body.ply, timestamp, san, verdict, body.hints, int(success), int(counted)))
             if counted:
                 following = after[0] if after else row['next_ply']
-                con.execute('''UPDATE lesson_walk_runs SET answered=answered+1, found=found+?, clean=clean+?, next_ply=MAX(next_ply,?),
-                  finished_at=? WHERE id=?''', (int(success), int(success and body.hints == 0), following,
-                                                 timestamp if not after else row['finished_at'], body.run))
+                con.execute('''UPDATE lesson_walk_runs SET answered=answered+?, shown=shown+?, found=found+?, clean=clean+?,
+                  next_ply=MAX(next_ply,?), finished_at=? WHERE id=?''',
+                            (int(not body.show), int(body.show), int(success), int(success and body.hints == 0), following,
+                             timestamp if not after else row['finished_at'], body.run))
             run = run_view(run_row(con, walk, body.run), walk)
         board.push(board.parse_san(entry['san']))
         # The opponent's answer comes with the next step; at the end of the game, the last moves come here.
@@ -510,8 +535,9 @@ def install_walks(app, database, now):
                 tail.append(walk_reply(walk, index, board))
                 board.push_san(walk['moves'][index]['san'])
         game = load()['games'][walk['game']]
-        return {'success': success, 'verdict': verdict, 'verdictLabel': VERDICTS[verdict], 'move': san, 'uci': move.uci(),
-                'note': accepted[san]['note'] if san in accepted and verdict != 'game' else None, 'counted': counted, 'hints': body.hints,
+        return {'success': success, 'verdict': verdict, 'verdictLabel': 'mostrata, non conta nel punteggio' if body.show else VERDICTS[verdict],
+                'move': san, 'uci': move.uci(), 'shown': body.show,
+                'note': accepted[san]['note'] if san in accepted and verdict not in ('game', 'shown') else None, 'counted': counted, 'hints': body.hints,
                 'played': entry['san'], 'playedUci': board.move_stack[body.ply].uci(), 'explanation': lesson['explanation'] if lesson else entry['note'],
                 'bookIdea': lesson['bookIdea'] if lesson else entry.get('book'), 'engineNote': (lesson or {}).get('engineNote') or entry.get('engineNote'),
                 'page': entry['page'], 'lesson': lesson['id'] if lesson else None,

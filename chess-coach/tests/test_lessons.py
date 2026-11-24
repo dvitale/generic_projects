@@ -171,6 +171,27 @@ def test_following_a_game_as_white_starts_with_your_move(client):
     assert lessons.walk_step(walk, 22)[1]['id'] == 'lc-10-rab1'
 
 
+def test_reading_a_game_and_showing_a_move_without_guessing(client):
+    game = client.get('/api/lesson-walks/partita-1/moves').json()
+    walk = lessons.walk_by_id('partita-1')
+    assert [m['san'] for m in game['moves']] == [m['san'] for m in walk['moves']] and game['result'] == '0-1' and game['ending']
+    first, second = game['moves'][:2]
+    assert first['white'] and not first['guessed'] and first['bookIdea'] is None and first['fen'].startswith('rnbqkbnr/pppppppp/8/8/4P3')
+    assert second['guessed'] and second['number'] == 1 and second['uci'] == 'e7e5' and second['engine']['label']
+    assert game['moves'][3]['lesson'] == 'lc-02-nc6' and game['moves'][3]['explanation'] == lessons.lesson_by_id('lc-02-nc6')['explanation']
+    assert client.get('/api/lesson-walks/missing/moves').status_code == 404
+
+    run = client.post('/api/lesson-walks/partita-1/start').json()['run']['id']
+    shown = client.post('/api/lesson-walks/partita-1/answer', json={'run': run, 'ply': 1, 'show': True, 'hints': 0}).json()
+    assert shown['shown'] and shown['verdict'] == 'shown' and not shown['success'] and shown['move'] == shown['played'] == 'e5'
+    assert shown['nextPly'] == 3 and shown['run']['answered'] == 0 and shown['run']['shown'] == 1 and shown['run']['found'] == 0
+    # A try after seeing the move is practice; the run goes on from the next move.
+    again = client.post('/api/lesson-walks/partita-1/answer', json={'run': run, 'ply': 1, 'move': 'e7e5', 'hints': 0}).json()
+    assert not again['counted'] and again['run']['found'] == 0
+    assert client.get(f'/api/lesson-walks/partita-1/runs/{run}').json()['ply'] == 3
+    assert client.post('/api/lesson-walks/partita-1/answer', json={'run': run, 'ply': 3, 'hints': 0}).status_code == 422
+
+
 def test_a_lesson_answer_plays_the_game_move_and_leads_into_the_followed_game(client):
     answer = client.post('/api/lessons/lc-01-nf3/answer', json={'move': 'b1c3', 'hints': 0}).json()
     assert answer['playedUci'] == 'g1f3' and answer['fenAfter'].startswith('rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/')

@@ -65,6 +65,16 @@ insegnerebbe nulla.
 - Per ogni mossa: una domanda e due indizi; alternative previste con lo stesso giudizio delle lezioni (*Partita*,
   *Valida*, *Sensata*, *Debole*, *Fuori lista*). Le mosse che sono anche lezioni (tabella sopra) usano la domanda e i
   tre indizi della lezione.
+- **Mostra la mossa** (dal 24 novembre 2026), accanto agli indizi, gioca la mossa della partita con la sua spiegazione
+  senza indovinarla: per saltare le mosse ovvie. Non conta nel punteggio né come trovata né come sbagliata; il
+  punteggio la elenca a parte («· 1 mostrate») e il riepilogo finale conta le trovate sulle mosse non mostrate.
+- **Barra di navigazione** sotto la scacchiera (⏮ ◀ ▶ ⏭, o i tasti ← →) con l'elenco delle mosse: rivede le posizioni
+  già raggiunte, con nota, idea del libro e giudizio di Stockfish della mossa scelta, in sola lettura; non va oltre la
+  mossa da indovinare. **Torna alla mossa da indovinare →** (o ⏭) riporta alla posizione da giocare.
+- **Leggi la partita**, sulla scheda di ogni partita: tutta la partita da scorrere con la stessa barra, senza indovinare
+  e senza punteggio; le mosse del colore che vince sono in grassetto nell'elenco. **Indovina da qui →** apre un
+  percorso dalla prossima mossa da indovinare. Nato il 24 novembre 2026: indovinare ogni mossa, anche le ovvie, e non
+  poter tornare indietro rendevano la partita difficile da seguire come studio.
 - Le partite che non finiscono con il matto sulla scacchiera (abbandono) hanno una nota finale con la minaccia che
   ha deciso.
 - Dopo la risposta la scacchiera mostra la mossa della partita, che si gioca comunque: la partita prosegue sempre.
@@ -198,11 +208,16 @@ nella 9.
 - `POST /api/lessons/games/{numero}/complete` con `{"completed": true|false}`: segna come completata (o riattiva) una partita del libro (tabella `lesson_games_done`). Le sue lezioni hanno stato `done`: non entrano in `next`, `due` e `new` e l'elenco non le mostra, ma si aprono ancora da «Segui la partita». `GET /api/lessons` restituisce `completedGames`. Il progresso delle lezioni resta salvato: riattivando, il ripasso riprende da lì. Nata il 24 novembre 2026: le lezioni della partita 1, troppo elementari, restavano in ripasso e venivano sempre per prime. Prove: `tests/test_lessons.py::test_a_completed_book_game_leaves_the_reviews_and_the_list_until_reactivated`, `web/tests/lesson-complete.spec.ts`.
 - `POST /api/lesson-walks/{id}/start`, facoltativo `{"ply": 9}` per partire da quella mossa: nuovo percorso; risponde con la prima mossa da indovinare: posizione, mosse
   precedenti, mosse dell'avversario appena giocate (nota e giudizio del motore), domanda, indizi. Senza soluzione.
+- `GET /api/lesson-walks/{id}/moves`: tutta la partita, per «Leggi la partita» e la barra di navigazione: per ogni
+  mossa SAN, UCI, numero, colore, se è da indovinare (`guessed`), posizione dopo la mossa (`fen`), nota, pagina,
+  spiegazione (quella della lezione se c'è), idea del libro, nota sul disaccordo e giudizio di Stockfish; poi
+  risultato e nota finale.
 - `GET /api/lesson-walks/{id}/runs/{run}[?ply=N]`: la mossa successiva del percorso, o quella indicata. 409 se il
   percorso è concluso e non si indica la mossa.
 - `POST /api/lesson-walks/{id}/answer` con `{"run": …, "ply": 1, "move": "e7e5", "hints": 0}`: esito, mossa della
   partita, nota, analisi, posizione dopo la mossa, punteggio; all'ultima mossa anche risultato e nota finale. 422 per
-  una mossa illegale o che non tocca al giocatore.
-- Tabelle: `lesson_walk_runs` (percorsi: mossa di partenza `first_ply`, prossima mossa, risposte, trovate, senza indizi) e `lesson_walk_answers`.
+  una mossa illegale o che non tocca al giocatore. Con `{"show": true}` al posto di `move` gioca la mossa della
+  partita senza punteggio (`verdict: "shown"`, conta in `shown` del percorso, non in `answered`).
+- Tabelle: `lesson_walk_runs` (percorsi: mossa di partenza `first_ply`, prossima mossa, risposte, trovate, senza indizi, mostrate `shown`) e `lesson_walk_answers`.
 - Tabelle: `lesson_progress` (passo, scadenza, tentativi) e `lesson_attempts` (ogni risposta, con indizi e se è
   contata).
