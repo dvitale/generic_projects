@@ -2,7 +2,7 @@
 
 La sezione **Mossa per mossa** è una raccolta di lezioni guidate tratte da partite commentate in un libro:
 *Logical Chess: Move by Move* di Irving Chernev (Batsford, edizione in notazione algebrica). Comprende 10 lezioni su
-singole posizioni e 9 partite da seguire per intero, **separate** dagli esercizi generati dalle tue partite: non
+singole posizioni e 13 partite da seguire per intero, **separate** dagli esercizi generati dalle tue partite: non
 entrano nella coda di Allenamento di oggi e hanno un ripasso proprio. Il formato è stato provato sulla prima partita e
 sulle lezioni, poi esteso a blocchi di partite intere.
 
@@ -51,8 +51,12 @@ insegnerebbe nulla.
 | 3 · Colle–Delvaux, Gand–Terneuzen 1929 | Bianco | 22 | — | Il Sistema Colle: la spinta e4 e il sacrificio in e6 |
 | 6 · Zeissl–Walthoffen, Vienna 1899 | Nero | 17 | — | Penetrazione sulle case chiare dopo g3 |
 | 7 · Spielmann–Wahle, Vienna 1926 | Bianco | 17 | — | Il sacrificio Rxe7 e il cavallo inchiodato |
+| 8 · Przepiorka–Prokes, Budapest 1929 | Bianco | 24 | — | Il Sistema Colle: e4, la torre in h4 e il sacrificio in h5 |
+| 9 · Znosko-Borovsky–Mackenzie, Weston-super-Mare 1924 | Bianco | 30 | — | Partita spagnola: il cavallo in d5 e le case scure intorno al re |
 | 10 · Tarrasch–Eckart, Norimberga 1889 | Bianco | 17 | lc-08 | La catena d4–e5 e il sacrificio in g6 |
+| 11 · Flohr–Pitschak, Bilin 1930 | Nero | 17 | — | Contro il Sistema Colle: …Ng4 e la donna in h4 |
 | 12 · Pitschak–Flohr, Liebwerda 1934 | Nero | 19 | — | Contro l'Inglese: h3 indebolisce l'arrocco, poi …f5–f4 |
+| 13 · Dobias–Podgorny, Praga 1952 | Bianco | 20 | — | Difesa francese: la donna in h4, d5 e il sacrificio Re6 |
 | 14 · Tarrasch–Mieses, Berlino 1916 | Bianco | 20 | lc-09 | La coppia degli alfieri e l'inchiodatura del cavallo f6 |
 | 24 · Capablanca–Mattison, Karlsbad 1929 | Bianco | 20 | lc-10 | Sviluppo completo, poi le combinazioni |
 
@@ -163,9 +167,17 @@ confrontate con tutti i diagrammi: con partite brevi si fa prima che correggere 
 trappole dell'OCR: le figurine mancano anche nel commento («5…e6» della partita 12 è 5…Be6, perché il pedone e è già
 in e5); l'intestazione della partita 8 è letta «Game S», quindi lo script la unisce alla partita 7.
 
+Per le partite 8, 9, 11 e 13 (24 novembre 2026) le mosse sono state trascritte da `book.txt` e controllate con
+python-chess e su tutti i diagrammi (7, 11, 6 e 6). Letture corrette: nella partita 8 «it'e8» è 16…Qe8, non Qd8: il
+libro dice che il cavallo d7 resta inchiodato, e lo conferma il diagramma dopo 20…h5. Sempre nella 8, «3c8» è 17…Bc8,
+perché segue 18.Rxc8. Nella 9 la mossa 27 manca dall'estrazione: è 27.Rcd1 («Itcdl», p. 60). Nella 11 «:rds» è
+13…Rfd8, perché nel diagramma dopo 14.Ne1 la torre a8 è ancora al suo posto. La pagina stampata è l'indice del PDF più
+uno. Le note finali sono state verificate con python-chess e Stockfish: i matti della 8 e della 13 e il pezzo vinto
+nella 9.
+
 ## Limiti e prossimi passi
 
-- Nove partite su 33. Le altre si aggiungono a blocchi di 4–5: ricostruzione con `scripts/extract_book_games.py`
+- Tredici partite su 33. Le altre si aggiungono a blocchi di 4–5: ricostruzione con `scripts/extract_book_games.py`
   e `fixes.json`, confronto con tutti i diagrammi, testi originali, poi `scripts/build_lessons.py --only-walks --walk
   <id>`.
 - Le alternative accettate sono scelte a mano: una mossa buona per il motore ma estranea all'idea resta «Sensata».
