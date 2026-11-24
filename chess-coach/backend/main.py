@@ -169,9 +169,14 @@ async def lifespan(app):
     executor.submit(prevention.backfill_reach, database, load_analysis)
     executor.submit(judge_puzzle_clarity)
     evaluator.start()
+    stop = threading.Event()
+    if os.environ.get('CHESS_COACH_DISABLE_PREPARE') != '1':
+        threading.Thread(target=prevention.prepare_pending, args=(database, reconstruct, stop), daemon=True,
+                         name='prevention-prepare').start()
     try:
         yield
     finally:
+        stop.set()
         executor.shutdown(wait=True)
         evaluator.close()
 
@@ -184,6 +189,9 @@ ENGINE_NODES = 400000
 
 @app.middleware("http")
 async def local_headers(request, call_next):
+    # Any API use (but the health probe) postpones the background preparation of Blunder prevention.
+    if request.url.path.startswith('/api/') and request.url.path != '/api/health':
+        prevention.touch()
     # Reject cross-site writes: only loopback pages or the host serving the app (behind a reverse proxy)
     # may post. The session cookie is also SameSite=Strict.
     origin = request.headers.get("origin")

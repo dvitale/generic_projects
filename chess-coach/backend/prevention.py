@@ -1,6 +1,8 @@
 """Personal blunder avoidance: absolute safety, independent of best-move matching."""
 import hashlib
 import json
+import threading
+import time
 import uuid
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -144,6 +146,79 @@ def scope_of(board, original):
     return prevention_scope.survey(board, original, accepted, near, lambda move: accepted(*check(board, move)))
 
 
+# Each listed position is verified and surveyed once, ahead of time, by a background thread (prepare_pending); opening one
+# not yet prepared does the same work on the spot. Searches start only after PREPARE_IDLE seconds without API requests,
+# so training and game analysis keep Stockfish to themselves.
+PREPARE_IDLE = 60
+PREPARE_POLL = 10
+activity = [time.monotonic()]
+position_locks = {}
+locks_guard = threading.Lock()
+failed = set()
+
+
+def touch():
+    activity[0] = time.monotonic()
+
+
+def prepare(database, reconstruct, position_id):
+    """The stored scope, after verifying and surveying now what is missing or outdated. None when the position is excluded."""
+    with locks_guard:
+        lock = position_locks.setdefault(position_id, threading.Lock())
+    # One search per position: a session opened while the background thread prepares it waits for that result.
+    with lock:
+        with database() as con:
+            row = con.execute('SELECT * FROM prevention_positions WHERE id=?', (position_id,)).fetchone()
+        if row is None or not row['enabled']:
+            return None
+        board = reconstruct(row['initial_fen'], json.loads(row['history']))
+        verification = json.loads(row['verification']) if row['verification'] else None
+        if not verification or verification.get('ruleVersion') != RULE_VERSION:
+            best, actual = check(board, chess.Move.from_uci(row['original_move']))
+            verification = {'best': best, 'actual': actual, 'ruleVersion': RULE_VERSION, 'engine': evaluator.name}
+            valid = eligible(best, actual)
+            with database() as con:
+                con.execute('UPDATE prevention_positions SET verification=?,enabled=? WHERE id=?',
+                            (json.dumps(verification), int(valid), position_id))
+            if not valid:
+                return None
+        scope = json.loads(row['scope']) if row['scope'] else None
+        if not scope or scope.get('version') != prevention_scope.VERSION:
+            scope = scope_of(board, row['original_move'])
+            with database() as con:
+                con.execute('UPDATE prevention_positions SET scope=? WHERE id=?', (json.dumps(scope), position_id))
+        return scope
+
+
+def unprepared(con):
+    """Listed positions whose verification or scope is missing or outdated, the soonest due first."""
+    return [r[0] for r in con.execute("""SELECT p.id FROM prevention_positions p WHERE """+training_schedule.PREVENTION_LISTED.format('p.')+"""
+        AND (p.verification IS NULL OR json_extract(p.verification,'$.ruleVersion') IS NOT ?
+             OR p.scope IS NULL OR json_extract(p.scope,'$.version') IS NOT ?) ORDER BY p.due_at, p.id""",
+        (RULE_VERSION, prevention_scope.VERSION))]
+
+
+def prepare_next(database, reconstruct):
+    """Prepare one pending position, skipping those that already failed in this run; its id, or None when none is left."""
+    with database() as con:
+        position_id = next((i for i in unprepared(con) if i not in failed), None)
+    if position_id is None:
+        return None
+    try:
+        prepare(database, reconstruct, position_id)
+    except Exception as exc:
+        failed.add(position_id)
+        print(f'Blunder prevention: preparazione di {position_id} non riuscita: {exc}', flush=True)
+    return position_id
+
+
+def prepare_pending(database, reconstruct, stop, idle=PREPARE_IDLE, poll=PREPARE_POLL):
+    """Background loop: one position at a time, only while the app has been idle for `idle` seconds."""
+    while not stop.wait(poll):
+        while not stop.is_set() and time.monotonic() - activity[0] >= idle and prepare_next(database, reconstruct):
+            pass
+
+
 def init_schema(con):
     con.executescript('''
     CREATE TABLE IF NOT EXISTS prevention_positions(
@@ -282,22 +357,10 @@ def install(app, database, reconstruct, now):
     @app.post('/api/prevention/{position_id}/sessions')
     def session(position_id: str):
         with database() as con:
-            row = dict(find(con, position_id))
-        verification = json.loads(row['verification']) if row['verification'] else None
-        if not verification or verification.get('ruleVersion') != RULE_VERSION:
-            best, actual = check(board_for(row), chess.Move.from_uci(row['original_move']))
-            verification = {'best': best, 'actual': actual, 'ruleVersion': RULE_VERSION, 'engine': evaluator.name}
-            valid = eligible(best, actual)
-            with database() as con:
-                con.execute('UPDATE prevention_positions SET verification=?,enabled=? WHERE id=?',
-                            (json.dumps(verification), int(valid), position_id))
-            if not valid:
-                return {'excluded': True, 'message': 'Il controllo approfondito non conferma un blunder evitabile: questa posizione è stata esclusa.'}
-        scope = json.loads(row['scope']) if row.get('scope') else None
-        if not scope or scope.get('version') != prevention_scope.VERSION:
-            scope = scope_of(board_for(row), row['original_move'])
-            with database() as con:
-                con.execute('UPDATE prevention_positions SET scope=? WHERE id=?', (json.dumps(scope), position_id))
+            find(con, position_id)
+        scope = prepare(database, reconstruct, position_id)
+        if scope is None:
+            return {'excluded': True, 'message': 'Il controllo approfondito non conferma un blunder evitabile: questa posizione è stata esclusa.'}
         with database() as con:
             con.execute('BEGIN IMMEDIATE')
             row = find(con, position_id)

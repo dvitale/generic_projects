@@ -282,3 +282,50 @@ def test_the_blunder_of_the_game_played_again_is_a_habit_and_comes_back_within_a
         row=con.execute('SELECT streak,due_at FROM prevention_positions WHERE id=?',(p['id'],)).fetchone()
     assert row['streak']==prevention.HABIT_STAGE
     assert datetime.fromisoformat(row['due_at'])-datetime.now(timezone.utc)<=timedelta(hours=24)
+
+
+def test_positions_are_prepared_ahead_so_opening_them_searches_nothing(client,monkeypatch):
+    _,p=seed(client)
+    with main.database() as con:
+        assert prevention.unprepared(con)==[p['id']]
+    assert prevention.prepare_next(main.database,main.reconstruct)==p['id']
+    with main.database() as con:
+        assert prevention.unprepared(con)==[]
+        row=con.execute('SELECT verification,scope FROM prevention_positions WHERE id=?',(p['id'],)).fetchone()
+    assert json.loads(row[0])['ruleVersion']==prevention.RULE_VERSION and json.loads(row[1])['total']>0
+    assert prevention.prepare_next(main.database,main.reconstruct) is None
+    def no_search(*a,**k):raise AssertionError('opening a prepared position searched again')
+    monkeypatch.setattr(prevention.evaluator,'compare',no_search)
+    monkeypatch.setattr(prevention.evaluator,'rank',no_search)
+    assert session(client,p)['scope']['total']>0
+    # A newer survey version makes it pending again.
+    monkeypatch.setattr(prevention.prevention_scope,'VERSION',prevention.prevention_scope.VERSION+1)
+    with main.database() as con:
+        assert prevention.unprepared(con)==[p['id']]
+
+
+def test_background_preparation_excludes_false_candidates_and_skips_failures(client,monkeypatch):
+    _,p=seed(client)
+    monkeypatch.setattr(prevention,'failed',set())
+    monkeypatch.setattr(prevention.evaluator,'compare',lambda *a,**k:(_ for _ in ()).throw(RuntimeError('engine gone')))
+    assert prevention.prepare_next(main.database,main.reconstruct)==p['id']
+    assert prevention.prepare_next(main.database,main.reconstruct) is None
+    monkeypatch.setattr(prevention,'failed',set())
+    monkeypatch.setattr(prevention.evaluator,'compare',lambda *a,**k:({'cp':0,'mate':None},{'cp':0,'mate':None},0))
+    assert prevention.prepare_next(main.database,main.reconstruct)==p['id']
+    assert client.get('/api/prevention').json()['positions']==[]
+
+
+def test_the_background_loop_waits_until_the_app_is_idle(client,monkeypatch):
+    import threading,time
+    done=[]
+    monkeypatch.setattr(prevention,'prepare_next',lambda *a:done.append(1) or None)
+    stop=threading.Event()
+    prevention.touch()
+    loop=threading.Thread(target=prevention.prepare_pending,args=(main.database,main.reconstruct,stop),kwargs={'idle':0.3,'poll':0.05})
+    loop.start()
+    time.sleep(0.15);busy=len(done)
+    client.get('/api/prevention')
+    time.sleep(0.15);still=len(done)
+    time.sleep(0.5);stop.set();loop.join(2)
+    assert busy==0 and still==0 and done
