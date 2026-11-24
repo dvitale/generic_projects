@@ -154,7 +154,7 @@ def test_a_pin_that_wins_nothing_yet_is_named_with_what_saving_the_piece_costs()
 
 
 def test_a_check_that_uncovers_an_attack_on_the_queen_is_a_discovered_attack_not_a_fork():
-    # Game 88, 15. Qxd3?: 15... Bxf2+ also hits king and rook, but the point is the queen in d8 now seeing the queen in d3.
+    # Game 16, 15. Qxd3?: 15... Bxf2+ also hits king and rook, but the point is the queen in d8 now seeing the queen in d3.
     fen = 'r2q1rk1/1p2npp1/p1b1p2p/4P3/1PPb4/N2p1N1P/P4PP1/1RBQR1K1 w - - 1 15'
     result = why(fen, ['b1b3', 'c6f3', 'd1f3', 'e7c6', 'b3d3', 'c6b4', 'd3b3', 'd4c5'],
                  ['d1d3', 'd4f2', 'g1f2', 'd8d3', 'b1b2', 'c6f3', 'b2d2', 'd3h7'], best_cp=-10, actual_cp=-864)

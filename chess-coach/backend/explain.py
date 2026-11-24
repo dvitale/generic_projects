@@ -213,7 +213,7 @@ def refutation(board, played, positions, pv, lost):
     forked = fork(answer, landing, hitter, me)
     lost_kinds = {p.piece_type for p in lost}
     # A reply that also uncovers a slider on a piece the line really loses, worth more than what it forks, is a discovered
-    # attack: Qxd3 Bxf2+ forks king and rook, but the point is the queen in d3 left to the queen in d8 (#88, move 15).
+    # attack: Qxd3 Bxf2+ forks king and rook, but the point is the queen in d3 left to the queen in d8 (game 16, move 15).
     forked_value = max((value(answer.piece_at(s)) for s in forked if answer.piece_at(s).piece_type != chess.KING), default=0)
     for square in chess.SquareSet(answer.occupied_co[me]):
         piece = answer.piece_at(square)

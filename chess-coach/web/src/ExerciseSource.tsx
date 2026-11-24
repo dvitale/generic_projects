@@ -1,4 +1,4 @@
-// code: the visible name of the exercise ('BLUNDER #88-15B'), to point at one position when reporting it.
+// code: the visible name of the exercise ('BLUNDER #16-15B'), to point at one position when reporting it.
 export default function ExerciseSource({title,number,createdAt,fen,onReview,disabled=false,code}:{title?:string;number?:number|null;createdAt?:string;fen:string;onReview:()=>void;disabled?:boolean;code?:string|null}){
   const fields=fen.split(' ')
   const date=createdAt?new Date(createdAt):null
