@@ -1076,3 +1076,5 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .mistake-position{display:flex;gap:10px;align-items:center;margin:0 0 10px}
 .mistake-position .mini-board{width:140px;flex:none}
 .mistake-position small{color:var(--muted)}
+.walk-done>summary{font-weight:600;cursor:pointer}
+.walk-done[open]{display:grid;gap:10px}

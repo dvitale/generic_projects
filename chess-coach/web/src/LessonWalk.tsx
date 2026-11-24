@@ -10,7 +10,7 @@ type Verdict='game'|'good'|'partial'|'weak'|'other'
 interface Score {cp:number;mate:number|null}
 interface Judged extends Score {san:string;loss:number;label:string;best:string;bestScore:Score;live?:boolean}
 export interface Run {firstPly:number;fromNumber:number;id:string;startedAt:string;finishedAt:string|null;nextPly:number;answered:number;found:number;clean:number;total:number}
-export interface WalkItem {id:string;title:string;game:number;side:Color;event:string;opening:string;result:string|null;summary:string;total:number;current:Run|null;last:Run|null;best:Run|null}
+export interface WalkItem {id:string;title:string;game:number;side:Color;event:string;opening:string;result:string|null;summary:string;total:number;current:Run|null;last:Run|null;best:Run|null;completed?:boolean}
 interface Reply {ply:number;san:string;uci:string;number:number;white:boolean;note:string;page:number;engine:Judged}
 interface Step {walk:string;ply:number;number:number;total:number;fen:string;turn:Color;line:string;lastMove:string|null;replies:Reply[];question:string;hints:string[];lesson:string|null;legalMoves:string[];run:Run}
 interface Considered extends Score {san:string;uci:string;verdict:Verdict;note:string}

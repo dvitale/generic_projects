@@ -9,11 +9,11 @@ import {useBoardOrientation} from './boardFlip'
 import type {Color} from './types'
 
 type WalkStart=Parameters<typeof LessonWalk>[0]['start']
-type Status='new'|'due'|'waiting'
+type Status='new'|'due'|'waiting'|'done'
 type Verdict='game'|'good'|'partial'|'weak'|'other'
 interface Progress {status:Status;stage:number;dueAt:string|null;attempts:number;successes:number;lastSuccess:boolean|null}
 interface Item extends Progress {id:string;title:string;theme:string;page:number;game:number}
-interface Overview {path:{title:string;summary:string};source:{title:string;author:string;note:string};lessons:Item[];next:string|null;due:number;new:number;nextDue:string|null;intervalHours:number[]}
+interface Overview {path:{title:string;summary:string};source:{title:string;author:string;note:string};lessons:Item[];next:string|null;due:number;new:number;nextDue:string|null;intervalHours:number[];completedGames?:number[]}
 interface Game {white:string;black:string;event:string;opening:string;number:number;page:number;citation:string}
 interface Lesson extends Progress {id:string;title:string;theme:string;question:string;hints:string[];fen:string;turn:Color;lastMove:string|null;line:string;legalMoves:string[];game:Game;counts:boolean}
 interface Score {cp:number;mate:number|null}
@@ -23,7 +23,7 @@ interface Answer extends Progress {fenAfter:string;playedUci:string;walk:{id:str
 
 const VERDICT:Record<Verdict,string>={game:'Partita',good:'Valida',partial:'Sensata',weak:'Debole',other:'Fuori lista'}
 const when=(iso:string)=>new Date(iso).toLocaleString('it-IT',{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})
-const statusText=(i:Progress)=>i.status==='new'?'Nuova':i.status==='due'?'Da ripassare':`${i.stage?`Ripasso ${i.stage}`:'Da rifare'} · ${when(i.dueAt!)}`
+const statusText=(i:Progress)=>i.status==='done'?'Partita completata':i.status==='new'?'Nuova':i.status==='due'?'Da ripassare':`${i.stage?`Ripasso ${i.stage}`:'Da rifare'} · ${when(i.dueAt!)}`
 
 /** Ragionamento mossa per mossa: guided lessons from a book, apart from the exercises built from your games. */
 export type PlayFrom=(fen:string,color:Color,title:string)=>void
@@ -43,6 +43,12 @@ export default function Lessons({onPlayFrom}:{onPlayFrom?:PlayFrom}={}){
     catch(e){setError((e as Error).message)}finally{setBusy(false)}
   }
   useEffect(()=>{void load()},[])
+  // A completed book game leaves the reviews and the list; it can be brought back at any time.
+  async function complete(game:number,done:boolean){
+    setBusy(true);setError('')
+    try{await api(`/lessons/games/${game}/complete`,{completed:done});await load()}
+    catch(e){setError((e as Error).message)}finally{setBusy(false)}
+  }
   async function open(id:string){
     setBusy(true);setError('')
     try{setLesson(await api<Lesson>(`/lessons/${id}`));setAnswer(null);setShown(0)}
@@ -65,14 +71,12 @@ export default function Lessons({onPlayFrom}:{onPlayFrom?:PlayFrom}={}){
       <p>{overview.due} da ripassare · {overview.new} nuove{overview.nextDue&&!overview.next?` · prossimo ripasso ${when(overview.nextDue)}`:''}</p></>}
     {error&&<p role="alert">{error}</p>}
     {overview?.next&&<button className="primary" disabled={busy} onClick={()=>void open(overview.next!)}>{overview.due?'Inizia il ripasso →':'Inizia la prossima →'}</button>}
-    {overview&&<ol className="exercise-list lesson-list" aria-label="Lezioni">{overview.lessons.map(item=><li key={item.id}><button disabled={busy} onClick={()=>void open(item.id)}>
+    {overview&&<ol className="exercise-list lesson-list" aria-label="Lezioni">{overview.lessons.filter(item=>item.status!=='done').map(item=><li key={item.id}><button disabled={busy} onClick={()=>void open(item.id)}>
       <strong><span className={`kind-tag lesson-${item.status}`}>{statusText(item)}</span> {item.theme}</strong><small>{item.title} · partita {item.game}, p. {item.page}</small></button></li>)}</ol>}
-    {walks.length>0&&<div className="walk-list"><h3>Segui la partita</h3>{walks.map(w=><div key={w.id} className="walk-card">
-      <div><strong>Partita {w.game}: {w.title}</strong><small>{w.event} · {w.opening} · {w.result} · giochi con {w.side==='w'?'il Bianco':'il Nero'}, {w.total} mosse</small>
-        <p>{w.summary}</p>
-        {(w.current||w.best)&&<small>{w.current?`In corso${w.current.fromNumber>1?` dalla mossa ${w.current.fromNumber}`:''}: ${w.current.answered} di ${w.current.total} mosse, ${w.current.found} trovate.`:''}{w.best?` Migliore: ${w.best.found} su ${w.total}.`:''}</small>}</div>
-      <div className="walk-actions">{w.current&&<button className="primary" disabled={busy} onClick={()=>void follow(w,true)}>Riprendi →</button>}
-        <button className={w.current?undefined:'primary'} disabled={busy} onClick={()=>void follow(w,false)}>{w.current||w.last?'Ricomincia':'Segui la partita →'}</button></div></div>)}</div>}
+    {walks.some(w=>!w.completed)&&<div className="walk-list"><h3>Segui la partita</h3>{walks.filter(w=>!w.completed).map(w=><WalkCard key={w.id} w={w} busy={busy} onFollow={follow} onComplete={complete}/>)}</div>}
+    {walks.some(w=>w.completed)&&<details className="walk-list walk-done"><summary>Partite completate ({walks.filter(w=>w.completed).length})</summary>
+      <p className="footnote">Le loro lezioni non tornano in ripasso. Puoi sempre seguirle di nuovo o riattivarle.</p>
+      {walks.filter(w=>w.completed).map(w=><WalkCard key={w.id} w={w} busy={busy} onFollow={follow} onComplete={complete}/>)}</details>}
     {footer}
   </section>
   const best=answer?.engine.lines[0]
@@ -124,4 +128,14 @@ export default function Lessons({onPlayFrom}:{onPlayFrom?:PlayFrom}={}){
       <p className="footnote lesson-citation">{lesson.game.citation}</p>
     </aside>
   </div>
+}
+
+function WalkCard({w,busy,onFollow,onComplete}:{w:WalkItem;busy:boolean;onFollow:(w:WalkItem,resume:boolean)=>void;onComplete:(game:number,done:boolean)=>void}){
+  return <div className="walk-card" aria-label={`Partita ${w.game}`}>
+    <div><strong>Partita {w.game}: {w.title}</strong><small>{w.event} · {w.opening} · {w.result} · giochi con {w.side==='w'?'il Bianco':'il Nero'}, {w.total} mosse</small>
+      <p>{w.summary}</p>
+      {(w.current||w.best)&&<small>{w.current?`In corso${w.current.fromNumber>1?` dalla mossa ${w.current.fromNumber}`:''}: ${w.current.answered} di ${w.current.total} mosse, ${w.current.found} trovate.`:''}{w.best?` Migliore: ${w.best.found} su ${w.total}.`:''}</small>}</div>
+    <div className="walk-actions">{w.current&&<button className="primary" disabled={busy} onClick={()=>onFollow(w,true)}>Riprendi →</button>}
+      <button className={w.current||w.completed?undefined:'primary'} disabled={busy} onClick={()=>onFollow(w,false)}>{w.current||w.last?'Ricomincia':'Segui la partita →'}</button>
+      <button disabled={busy} title={w.completed?'Le lezioni di questa partita tornano in ripasso':'La partita e le sue lezioni escono dal ripasso e dall’elenco'} onClick={()=>onComplete(w.game,!w.completed)}>{w.completed?'Riattiva':'Segna come completata'}</button></div></div>
 }

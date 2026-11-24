@@ -149,7 +149,13 @@ def init_schema(con):
     CREATE TABLE IF NOT EXISTS lesson_attempts(
       id TEXT PRIMARY KEY, lesson_id TEXT NOT NULL, created_at TEXT NOT NULL, move TEXT NOT NULL, verdict TEXT NOT NULL,
       hints INTEGER NOT NULL, success INTEGER NOT NULL, counted INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS lesson_games_done(game TEXT PRIMARY KEY, done_at TEXT NOT NULL);
     ''')
+
+
+def completed(con):
+    """Book games the player marked as completed: their lessons leave the reviews and their walk the main list."""
+    return {r[0] for r in con.execute('SELECT game FROM lesson_games_done')}
 
 
 def install(app, database, now):
@@ -161,15 +167,30 @@ def install(app, database, now):
         return {r['lesson_id']: r for r in con.execute('SELECT * FROM lesson_progress')}
 
     def overview(con, timestamp):
-        data, rows = load(), progress(con)
+        data, rows, done = load(), progress(con), completed(con)
         items = [{'id': l['id'], 'title': title(l), 'theme': l['theme'], 'page': l['page'], 'game': int(l['game']),
-                  **state(rows.get(l['id']), timestamp)} for l in data['lessons']]
+                  **state(rows.get(l['id']), timestamp), **({'status': 'done'} if l['game'] in done else {})} for l in data['lessons']]
         # Due reviews first, then new lessons in the book's order: the sample starts from the simplest ideas.
         due = [i for i in items if i['status'] == 'due'] + [i for i in items if i['status'] == 'new']
         waiting = [i['dueAt'] for i in items if i['status'] == 'waiting']
         return {'path': data['path'], 'source': data['source'], 'lessons': items, 'next': due[0]['id'] if due else None,
                 'due': sum(i['status'] == 'due' for i in items), 'new': sum(i['status'] == 'new' for i in items),
-                'nextDue': min(waiting, default=None), 'intervalHours': INTERVAL_HOURS}
+                'nextDue': min(waiting, default=None), 'intervalHours': INTERVAL_HOURS, 'completedGames': sorted(int(g) for g in done)}
+
+    class CompleteBody(BaseModel):
+        completed: bool = True
+
+    @app.post('/api/lessons/games/{game}/complete')
+    def complete_game(game: int, body: CompleteBody | None = None):
+        if str(game) not in load()['games']:
+            raise HTTPException(404, 'Partita del libro non trovata')
+        done = body is None or body.completed
+        with database() as con:
+            if done:
+                con.execute('INSERT OR IGNORE INTO lesson_games_done VALUES(?,?)', (str(game), now()))
+            else:
+                con.execute('DELETE FROM lesson_games_done WHERE game=?', (str(game),))
+        return {'game': game, 'completed': done}
 
     @app.get('/api/lessons')
     def lessons_overview():
@@ -408,7 +429,7 @@ def install_walks(app, database, now):
     def walks_overview():
         data = load()
         with database() as con:
-            items = []
+            items, done_games = [], completed(con)
             for walk in data.get('walks', []):
                 game, done = data['games'][walk['game']], runs(con, walk)
                 # The best score only compares runs played from the first move.
@@ -416,7 +437,7 @@ def install_walks(app, database, now):
                 whole = [r for r in finished if r['fromNumber'] == 1]
                 items.append({'id': walk['id'], 'title': walk_title(walk), 'game': int(walk['game']), 'side': walk['side'],
                               'event': game['event'], 'opening': game['opening'], 'result': walk.get('result'),
-                              'summary': walk['summary'], 'total': len(walk_plies(walk)),
+                              'summary': walk['summary'], 'total': len(walk_plies(walk)), 'completed': walk['game'] in done_games,
                               'current': next((r for r in done if not r['finishedAt']), None),
                               'last': finished[0] if finished else None, 'best': max(whole, key=lambda r: r['found'], default=None)})
         return {'walks': items}

@@ -182,7 +182,8 @@ in e5); l'intestazione della partita 8 è letta «Game S», quindi lo script la 
   (`fenAfter`, `playedUci`), la partita da seguire che prosegue da lì (`walk`: id e mossa), esito, giudizio e nota, mossa della partita,
   spiegazione, idea del libro, mosse previste con valutazioni, analisi del motore e nuovo stato del ripasso. 422 per
   una mossa illegale, 404 per una lezione sconosciuta.
-- `GET /api/lesson-walks`: partite da seguire, con percorso in corso, ultimo e migliore.
+- `GET /api/lesson-walks`: partite da seguire, con percorso in corso, ultimo e migliore, e `completed`.
+- `POST /api/lessons/games/{numero}/complete` con `{"completed": true|false}`: segna come completata (o riattiva) una partita del libro (tabella `lesson_games_done`). Le sue lezioni hanno stato `done`: non entrano in `next`, `due` e `new` e l'elenco non le mostra, ma si aprono ancora da «Segui la partita». `GET /api/lessons` restituisce `completedGames`. Il progresso delle lezioni resta salvato: riattivando, il ripasso riprende da lì. Nata il 24 novembre 2026: le lezioni della partita 1, troppo elementari, restavano in ripasso e venivano sempre per prime. Prove: `tests/test_lessons.py::test_a_completed_book_game_leaves_the_reviews_and_the_list_until_reactivated`, `web/tests/lesson-complete.spec.ts`.
 - `POST /api/lesson-walks/{id}/start`, facoltativo `{"ply": 9}` per partire da quella mossa: nuovo percorso; risponde con la prima mossa da indovinare: posizione, mosse
   precedenti, mosse dell'avversario appena giocate (nota e giudizio del motore), domanda, indizi. Senza soluzione.
 - `GET /api/lesson-walks/{id}/runs/{run}[?ply=N]`: la mossa successiva del percorso, o quella indicata. 409 se il

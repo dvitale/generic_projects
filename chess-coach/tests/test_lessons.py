@@ -192,3 +192,20 @@ def test_a_lesson_answer_plays_the_game_move_and_leads_into_the_followed_game(cl
     assert last['finished'] and last['run']['answered'] == 13 and last['run']['found'] == 13
     # Only runs from the first move compete for the best score.
     assert client.get('/api/lesson-walks').json()['walks'][0]['best'] is None
+
+
+def test_a_completed_book_game_leaves_the_reviews_and_the_list_until_reactivated(client):
+    before = client.get('/api/lessons').json()
+    assert before['next'] == 'lc-01-nf3' and before['completedGames'] == []
+    assert client.post('/api/lessons/games/1/complete', json={}).json() == {'game': 1, 'completed': True}
+    after = client.get('/api/lessons').json()
+    game1 = [i for i in after['lessons'] if i['game'] == 1]
+    assert len(game1) == 5 and all(i['status'] == 'done' for i in game1)
+    assert after['next'] == 'lc-06-nb8' and after['new'] == before['new'] - 5 and after['completedGames'] == [1]
+    walks = {w['game']: w['completed'] for w in client.get('/api/lesson-walks').json()['walks']}
+    assert walks[1] is True and walks[2] is False
+    # A completed lesson can still be opened directly.
+    assert client.get('/api/lessons/lc-01-nf3').status_code == 200
+    assert client.post('/api/lessons/games/1/complete', json={'completed': False}).json()['completed'] is False
+    assert client.get('/api/lessons').json()['next'] == 'lc-01-nf3'
+    assert client.post('/api/lessons/games/99/complete', json={}).status_code == 404
