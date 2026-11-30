@@ -11,6 +11,7 @@ Stockfish dice *quanto* una mossa peggiora la posizione, non *perché*. Quando l
 - **Rivedi**, nel riepilogo della partita, sotto le scelte di Stockfish, quando selezioni la mossa nell'elenco o sul grafico;
 - **Rivedi → Mosse → Revisione passo passo**, in cima alla mossa selezionata;
 - il commento dopo un Puzzle o una posizione di Blunder prevention sbagliati, lo storico dei tentativi e le mosse più costose della partita.
+- **Gioca**, durante la partita, dietro il tasto rosso **⚠ Perché è un blunder** dopo una tua mossa che perde almeno 3,00 (vedi sotto).
 
 Compare per ogni mossa che perde almeno 0,80 rispetto alla migliore, oppure quando concede o manca un matto. Se nessuno dei motivi qui sotto è verificato, la spiegazione non inventa una causa: dice **Deriva dalla linea di Stockfish**, mostra la linea e offre il tasto **Mostra**, che apre una finestra dove la variante si gioca da sola, partendo dalla linea migliore quando è quella a vincere materiale (campo `bestWins`) (una mossa ogni 1,2 secondi, ▶/⏸ per riprodurla o fermarla, ← → per scorrerla a mano). Vedere come la posizione peggiora mossa dopo mossa spiega la valutazione meglio di una frase generica. Negli altri casi **Guarda la variante sulla scacchiera** apre una scacchiera piccola: **Dopo la tua mossa** riproduce la confutazione, **Mossa migliore** la linea di Stockfish, con le frecce ← → per scorrere.
 
@@ -22,6 +23,18 @@ Quella scacchiera è anche una **scacchiera di analisi**, sul modello di «Anali
 - **giudizio**: ogni mossa fuori linea è giudicata con la regola unica della revisione (`review_loss`, `missed_mate`, `review_label`; [giudizio-mosse.md](giudizio-mosse.md)): «prima scelta di Stockfish», buona scelta, imprecisione, errore o matto mancato, con quanto perde e la valutazione dopo la mossa.
 
 Le analisi vengono da `POST /api/analysis/position` (`backend/position_analysis.py`): con `{fen}` restituisce valutazione dal punto di vista di chi muove, posizione finale (`terminal`: matto o patta) e le tre migliori mosse (MultiPV 3, 15.000 nodi per linea); con `{fen, move}` aggiunge il giudizio di quella mossa. I risultati restano in cache (512 posizioni sul server, tutta la sessione nel browser). La finestra di **Mostra** (linea di Stockfish, indizi dei Puzzle) resta solo riproduzione: lì la freccia della mossa migliore rivelerebbe la soluzione.
+
+## Perché è un blunder (in Gioca)
+
+Dal 30 novembre 2026, durante una partita contro Maia (o Stockfish nelle confutazioni), dopo ogni tua mossa il browser chiede `GET /api/games/{id}/blunder?ply=N`, dove N è la tua ultima mossa (`web/src/BlunderAlert.tsx`, `backend/live_eval.py`).
+
+- **Nessuna ricerca in più.** La barra di valutazione chiede già una valutazione rapida (30.000 nodi) di ogni posizione della partita. Ora quella valutazione resta in cache sul server, per posizione (`live_eval.quick`, 1.024 posizioni), e il controllo confronta le due della barra: prima della mossa (la linea di Stockfish è la «mossa migliore») e dopo (girata dalla parte di chi ha mosso, con la mossa in testa: è la «sequenza cattiva»).
+- **Regola.** `review_loss` con la franchigia di ±6 ([giudizio-mosse.md](giudizio-mosse.md)); è un blunder da 3,00 in su (`BLUNDER_CP`), la soglia del ?? di Rivedi. Una mossa uguale alla prima scelta di Stockfish, una mossa obbligata o uno scacco matto non lo sono mai.
+- **Solo per un blunder** le due linee si completano con `Evaluator.settle` (niente scambi tagliati a metà) e passano a `explain.explain`; se nessun motivo si applica, la frase riporta la linea di Stockfish (motivo `engine`).
+- **Aiuto solo se annulli.** Guardare la spiegazione è libero: la partita, le statistiche e la mossa successiva non cambiano. Aprendo la finestra il browser chiama `POST /api/games/{id}/blunder/seen` (`{ply, revision}`; 409 se la mossa non è un blunder o se nel frattempo la partita è stata annullata) e il server annota la semimossa nella colonna `blunder_seen` di `games`. Se poi annulli fino a quella mossa («Annulla ultima mossa» o «Ricomincia partita» che torna lì), la posizione entra in `assistedPlies`: la mossa giocata al suo posto è assistita (💡 in Rivedi, esclusa dalla qualità delle decisioni), come dopo «Suggerisci mossa». Un annullamento consuma i segni dalle semimosse annullate in poi; annullare una mossa successiva non segna niente.
+- **Finestra.** Il tasto rosso **⚠ Perché è un blunder**, sotto la scacchiera, apre una finestra spostabile con la mossa, la valutazione prima → dopo e quanto perdi, la frase, l'alternativa e la scacchiera di analisi descritta sopra (**Dopo la tua mossa** / **Mossa migliore**). Il tasto sparisce alla mossa successiva, scorrendo le mosse già giocate o annullando la mossa.
+
+Limiti: le due valutazioni vengono da ricerche brevi e separate, non dal confronto della revisione (`compare_candidates`, fino a 60.000 nodi con MultiPV 3): vicino a 3,00 il giudizio in partita e quello di Rivedi possono differire. Aprire la spiegazione mostra la confutazione prima che l'avversario risponda, se non ha ancora mosso.
 
 ## Come funziona
 
@@ -63,8 +76,8 @@ Il risultato sta nel campo `explanation` dell'insight (`motif`, `title`, `text`,
 ## Verifiche
 
 ```bash
-.venv/bin/python -m pytest tests/test_explain.py -q
-cd web && npm run build && npx playwright test tests/insights.spec.ts
+.venv/bin/python -m pytest tests/test_explain.py tests/test_live_blunder.py -q
+cd web && npm run build && npx playwright test tests/insights.spec.ts tests/blunder-alert.spec.ts
 ```
 
 I test backend coprono donna in presa, difesa tolta, minaccia non parata, forchetta di cavallo con alternativa vincente, alfiere intrappolato lentamente, matto sulla traversa, matto mancato, occasione mancata (5. Nf3 della partita #102), la ripresa che apre la colonna alla torre (7. b4 della partita #106, prima descritta come cavallo intrappolato), svantaggio di posizione, una variante interrotta a metà di un cambio (Ba4 di una partita reale, che perde il cavallo), il ricorso alla linea di Stockfish, una linea migliore che vince la donna alla settima semimossa, lo scambio delle donne con ripresa in sospeso (4. d5 di una partita reale) e mosse senza spiegazione. Il test browser seleziona `3. Qxe5+` nel riepilogo e nella revisione passo passo, controlla la frase e scorre la variante; un secondo test trasforma la stessa spiegazione nel caso «linea di Stockfish» e controlla che la finestra parta dalla linea migliore, la riproduzione automatica, la pausa e le frecce; un terzo la trasforma in «Occasione mancata» e controlla che la scacchiera si apra sulla mossa migliore.

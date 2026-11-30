@@ -34,6 +34,7 @@ from . import diagnosis
 from . import clarity
 from . import piece_moves
 from . import position_analysis
+from . import live_eval
 from . import puzzle_history
 from . import stubborn
 from . import opening_lines
@@ -114,7 +115,7 @@ def init_db():
         # engine/engine_version/move_selection are fixed when a bot game starts; move_choices has one entry per ply.
         for name, declaration in {'move_times': "TEXT NOT NULL DEFAULT '[]'", 'pgn_headers': "TEXT NOT NULL DEFAULT '{}'", 'termination': 'TEXT', 'assisted_plies': "TEXT NOT NULL DEFAULT '[]'",
                                   'engine': 'TEXT', 'engine_version': 'TEXT', 'move_selection': 'TEXT', 'move_choices': "TEXT NOT NULL DEFAULT '[]'",
-                                  'resign_offer': 'INTEGER', 'resign_declined': 'INTEGER'}.items():
+                                  'resign_offer': 'INTEGER', 'resign_declined': 'INTEGER', 'blunder_seen': "TEXT NOT NULL DEFAULT '[]'"}.items():
             if name not in columns:
                 con.execute(f'ALTER TABLE games ADD COLUMN {name} {declaration}')
         # A stable game number to name a game in conversation: creation order, never reused (games are not deleted).
@@ -885,15 +886,43 @@ def position_evaluation(game_id: str, ply: int):
     moves = json.loads(row['moves'])
     if not 0 <= ply <= len(moves):
         raise HTTPException(404, 'Posizione non presente nella partita')
+    return {'ply': ply, 'evaluation': live_eval.quick(reconstruct(row['initial_fen'], moves[:ply]).fen())}
+
+
+@app.get('/api/games/{game_id}/blunder')
+def blunder_check(game_id: str, ply: int):
+    """«Perché è un blunder»: the player's move at `ply`, judged on the evaluation bar's two positions."""
+    with database() as con:
+        row = find_game(con, game_id)
+    moves = json.loads(row['moves'])
+    if not 0 <= ply < len(moves):
+        raise HTTPException(404, 'Mossa non presente nella partita')
     board = reconstruct(row['initial_fen'], moves[:ply])
-    side = 'w' if board.turn else 'b'
-    if board.is_checkmate():
-        value = {'cp': -100000, 'mate': 0, 'pv': [], 'san': [], 'depth': 0, 'nodes': 0, 'perspective': side}
-    elif board.is_game_over(claim_draw=True):
-        value = {'cp': 0, 'mate': None, 'pv': [], 'san': [], 'depth': 0, 'nodes': 0, 'perspective': side}
-    else:
-        value = evaluator.evaluate(board, nodes=30000)
-    return {'ply': ply, 'evaluation': value}
+    if board.turn != (row['player_color'] == 'w'):
+        raise HTTPException(422, 'La mossa non è tua')
+    return {'ply': ply, **live_eval.check(board.fen(), moves[ply])}
+
+
+class BlunderSeenInput(BaseModel):
+    ply: int = Field(ge=0, le=1000)
+    revision: int = Field(default=0, ge=0)
+
+
+@app.post('/api/games/{game_id}/blunder/seen')
+def blunder_seen(game_id: str, body: BlunderSeenInput):
+    """The explanation was opened: looking is free, but undoing back to this move makes the next try assisted."""
+    check = blunder_check(game_id, body.ply)
+    if not check['blunder']:
+        raise HTTPException(409, 'Questa mossa non è un blunder')
+    with database() as con:
+        con.execute('BEGIN IMMEDIATE')
+        row = find_game(con, game_id)
+        # The opponent may reply meanwhile; only an undo (a new revision) changes the move at `ply`.
+        if row['revision'] != body.revision or len(json.loads(row['moves'])) <= body.ply:
+            raise HTTPException(409, 'La posizione è cambiata: ricarica la partita')
+        seen = sorted(set(json.loads(row['blunder_seen'])) | {body.ply})
+        con.execute('UPDATE games SET blunder_seen=? WHERE id=?', (json.dumps(seen), game_id))
+    return {'ply': body.ply, 'seen': seen}
 
 
 def first_player_ply(row, session=None):
@@ -918,9 +947,12 @@ def rewind_game(game_id, body, target, conflict):
         if row['revision'] != body.revision or len(moves) not in {body.version, body.version + 1} or ply is None or ply >= body.version:
             raise HTTPException(409, conflict)
         preserve_review(con, row, session)
-        con.execute('UPDATE games SET moves=?,move_times=?,move_choices=?,assisted_plies=?,resign_offer=NULL,revision=revision+1,analysis=NULL,analysis_version=NULL WHERE id=?',
+        # Going back to a move whose «Perché è un blunder» was opened: the move played again there is assisted.
+        seen = json.loads(row['blunder_seen'])
+        assisted = [p for p in json.loads(row['assisted_plies']) if p < ply] + ([ply] if ply in seen else [])
+        con.execute('UPDATE games SET moves=?,move_times=?,move_choices=?,assisted_plies=?,blunder_seen=?,resign_offer=NULL,revision=revision+1,analysis=NULL,analysis_version=NULL WHERE id=?',
                     (json.dumps(moves[:ply]), json.dumps(json.loads(row['move_times'])[:ply]), json.dumps(json.loads(row['move_choices'])[:ply]),
-                     json.dumps([p for p in json.loads(row['assisted_plies']) if p < ply]), game_id))
+                     json.dumps(assisted), json.dumps([p for p in seen if p < ply]), game_id))
         con.execute('DELETE FROM game_ratings WHERE game_id=?', (game_id,))
     return get_game(game_id)
 

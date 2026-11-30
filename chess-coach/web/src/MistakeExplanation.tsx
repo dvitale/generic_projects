@@ -61,7 +61,7 @@ const legal=(fen:string)=>new Chess(fen).moves({verbose:true}).map(m=>m.from+m.t
 /** The two Stockfish lines on a small board, stepped by hand or played back on their own.
  * With `explore` the board is also an analysis board: evaluation bar, Stockfish's best move as a blue arrow,
  * and moves of one's own off the line, each judged with the review rule. */
-function LineReplay({explanation,autoplay=false,explore=false}:{explanation:Explanation;autoplay?:boolean;explore?:boolean}){
+export function LineReplay({explanation,autoplay=false,explore=false}:{explanation:Explanation;autoplay?:boolean;explore?:boolean}){
   // In the window, and for a missed gain, start where the gain is: the better line when it wins material.
   const [which,setWhich]=useState<'line'|'bestLine'>((autoplay||explanation.motif==='missed_gain')&&explanation.bestWins?'bestLine':'line'),[step,setStep]=useState(autoplay?0:1)
   const [playing,setPlaying]=useState(autoplay),[back,setBack]=useState(false)

@@ -1082,3 +1082,8 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .walk-moves .move-history-row button{font-weight:500;color:var(--text-2)}
 .walk-moves .move-history-row button.walk-guessed{font-weight:700;color:var(--text)}
 .walk-move h3{margin:4px 0 6px}
+/* «Perché è un blunder» in Gioca: red, visible without opening anything. */
+.board-actions .blunder-button,.blunder-button{background:var(--error);border-color:var(--error);color:#fff;font-weight:600}
+.blunder-button:hover:not(:disabled){filter:brightness(1.1)}
+.blunder-explanation{display:grid;gap:8px}
+.blunder-explanation p{margin:0}
