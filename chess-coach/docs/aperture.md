@@ -115,7 +115,8 @@ tutte le mosse. Dopo la mossa 5 le nostre modalità sono diverse dalla sua, quin
 ## Drill delle aperture e ripasso delle linee
 
 Dall'11 novembre 2026, in **Drill → Aperture** (la prima sezione del catalogo), ci sono sette famiglie: Partita italiana, Difesa scandinava, Difesa russa
-(Petroff), Sistema London, Difesa siciliana, Difesa Caro-Kann e Gambetto di donna, con 63 linee in tutto
+(Petroff), Sistema London, Difesa siciliana, Difesa Caro-Kann e Gambetto di donna. Dal 5 dicembre 2026 c'è anche la
+Partita spagnola: otto famiglie, con 80 linee in tutto
 (`backend/opening_lines.py`).
 
 ### Da dove vengono le linee
@@ -129,6 +130,20 @@ accettata con 5.d3. Le mosse sono fatti scacchistici, ricontrollati qui. I testi
 copiati: le descrizioni sono nostre. Il nome di ogni linea è quello del catalogo Lichess (CC0, `openings.tsv`) quando
 la posizione finale ne ha uno, senza il prefisso della famiglia. Le poche posizioni senza nome hanno un nome
 descrittivo, per esempio «London System, 3.e3» o «Damiano Variation, 4.Qe2».
+
+La **Partita spagnola** (1.e4 e5 2.Cf3 Cc6 3.Ab5) non è nel catalogo di Maia Chess. Le sue 17 linee sono scelte qui e
+servono a entrambi i colori:
+
+- le risposte a 3.Ab5: 3…a6 (Morphy), Berlinese, Classica (3…Ac5), Schliemann (3…f5), Steinitz (3…d6) e Bird
+  (3…Cd4);
+- dopo 3…a6: la Chiusa fino a 9.h3, la Marshall (8…d5) e l’Anti-Marshall (8.a4), l’Aperta con la sua linea
+  principale fino a 9…Ae6, l’Arcangelo (5…b5 6.Ab3 Ab7), la Steinitz moderna (4…d6) e la Variante di scambio
+  (4.Axc6 dxc6 5.O-O);
+- dopo 3…Cf6: il muro di Berlino fino a 9…Rxd8 e l’Anti-Berlinese 4.d3.
+
+Il catalogo Lichess chiama «Closed» sia 5…Ae7 sia la posizione dopo 9.h3: la seconda si chiama qui «Closed, 9.h3».
+Il nome Lichess del muro di Berlino («Berlin Defense, l'Hermet Variation, Berlin Wall Defense») è accorciato in
+«Berlin Defense, Berlin Wall».
 
 ### Come funziona un drill di Maia Chess
 

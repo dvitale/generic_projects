@@ -14,7 +14,8 @@ from . import training_schedule
 
 # Lines as SAN from the standard start. The name is Lichess's (lichess-org/chess-openings, CC0) when the final position
 # has one; otherwise the fallback given here. The selection follows the Maia Chess drill catalogue for these families,
-# plus the lines that come back in the player's games (Damiano, Paris Defense, Valencian, ...).
+# plus the lines that come back in the player's games (Damiano, Paris Defense, Valencian, ...). The Ruy Lopez is not in
+# that catalogue: its lines are the main replies to 3.Bb5 and the main lines after 3...a6 and 3...Nf6.
 FAMILIES = [
     {'id': 'italiana', 'name': 'Partita italiana', 'prefix': 'Italian Game: ', 'root': 'e4 e5 Nf3 Nc6 Bc4',
      'description': 'Il Bianco sviluppa l’alfiere in c4 contro f7 e arrocca presto: gioco aperto, dove contano tempi e sicurezza del re.',
@@ -100,6 +101,26 @@ FAMILIES = [
          ('declined', 'd4 d5 c4 e6 Nc3 Nf6', None),
          ('accepted', 'd4 d5 c4 dxc4', None),
          ('slav', 'd4 d5 c4 c6', None)]},
+    {'id': 'spagnola', 'name': 'Partita spagnola', 'prefix': 'Ruy Lopez: ', 'root': 'e4 e5 Nf3 Nc6 Bb5',
+     'description': 'Il Bianco attacca il cavallo che difende e5: pressione lenta sul centro, in cui il Nero sceglie fra 3…a6, la Berlinese e le difese meno comuni.',
+     'lines': [
+         ('morphy', 'e4 e5 Nf3 Nc6 Bb5 a6', None),
+         ('closed', 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7', None),
+         ('closed-main', 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 d6 c3 O-O h3', 'Closed, 9.h3'),
+         ('marshall', 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O c3 d5', None),
+         ('anti-marshall', 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Be7 Re1 b5 Bb3 O-O a4', None),
+         ('open', 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Nxe4', None),
+         ('open-main', 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O Nxe4 d4 b5 Bb3 d5 dxe5 Be6', None),
+         ('arkhangelsk', 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 Nf6 O-O b5 Bb3 Bb7', None),
+         ('modern-steinitz', 'e4 e5 Nf3 Nc6 Bb5 a6 Ba4 d6', None),
+         ('exchange', 'e4 e5 Nf3 Nc6 Bb5 a6 Bxc6 dxc6 O-O', None),
+         ('berlin', 'e4 e5 Nf3 Nc6 Bb5 Nf6', None),
+         ('berlin-wall', 'e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8+ Kxd8', 'Berlin Defense, Berlin Wall'),
+         ('anti-berlin', 'e4 e5 Nf3 Nc6 Bb5 Nf6 d3', None),
+         ('classical', 'e4 e5 Nf3 Nc6 Bb5 Bc5', None),
+         ('schliemann', 'e4 e5 Nf3 Nc6 Bb5 f5', None),
+         ('steinitz', 'e4 e5 Nf3 Nc6 Bb5 d6', None),
+         ('bird', 'e4 e5 Nf3 Nc6 Bb5 Nd4', None)]},
 ]
 
 ROOT = chess.STARTING_FEN

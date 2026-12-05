@@ -55,6 +55,7 @@ test('Each opening family starts a drill against Maia from the end of the chosen
   // The page opens again on the catalogue, Openings first, with the drill in progress to resume.
   await page.reload()
   await expect(page.getByRole('heading',{name:'Aperture'})).toBeVisible()
+  await expect(page.getByRole('heading',{name:'Finali'})).toBeVisible()
   const order=await page.locator('#drills-panel-catalog h2').allTextContents()
   expect(order.indexOf('Aperture')).toBeLessThan(order.indexOf('Finali'))
   await page.getByRole('button',{name:'Riprendi il drill →'}).click()
@@ -113,4 +114,15 @@ test('A drill as on Maia Chess: line on the board, target, extend, end and the d
   await page.getByRole('button',{name:'Rigioca la stessa linea →'}).click()
   await expect(page.locator('.player-info strong').getByText('Partita italiana: Two Knights Defense, Fried Liver Attack',{exact:true})).toBeVisible()
   await expect(page.getByText('0 / 3 decisioni')).toBeVisible()
+})
+
+test('The Ruy Lopez family lists its lines and starts a drill after the Marshall Attack',async({page})=>{
+  await page.goto('/?section=drill')
+  await expect(page.getByRole('heading',{name:'Partita spagnola',level:3})).toBeVisible()
+  const options=await page.getByLabel('Linea di Partita spagnola').locator('option').allTextContents()
+  expect(options.some(o=>o.includes('Berlin Defense, Berlin Wall'))).toBe(true)
+  await page.getByLabel('Linea di Partita spagnola').selectOption('spagnola:marshall')
+  await page.getByRole('button',{name:'Avvia Partita spagnola contro Maia'}).click()
+  await expect(page.locator('.player-info strong').getByText('Partita spagnola: Marshall Attack',{exact:true})).toBeVisible()
+  await expect(page.locator('[data-square="d5"] img')).toBeVisible()
 })

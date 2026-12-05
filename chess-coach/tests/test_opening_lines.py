@@ -12,7 +12,7 @@ def play(client, s, uci):
 
 
 def test_every_line_is_legal_starts_from_its_family_and_has_a_name():
-    assert len(opening_lines.FAMILY) == 7 and len(opening_lines.LINE) == 63
+    assert len(opening_lines.FAMILY) == 8 and len(opening_lines.LINE) == 80
     for family in opening_lines.FAMILY.values():
         for line in family['lines']:
             assert line['moves'][:len(family['rootMoves'])] == family['rootMoves'] and line['name']
@@ -22,6 +22,17 @@ def test_every_line_is_legal_starts_from_its_family_and_has_a_name():
     # A line that another one extends is not an end of the review tree.
     ends = opening_lines.terminal('italiana')
     assert 'italiana:fried-liver' in ends and 'italiana:knight-attack' not in ends and 'italiana:giuoco-piano' not in ends
+
+
+def test_ruy_lopez_family_names_its_lines_and_branches_after_the_closed_variation():
+    lines = {l['id'].removeprefix('spagnola:'): l['name'] for l in opening_lines.FAMILY['spagnola']['lines']}
+    assert lines['morphy'] == 'Morphy Defense' and lines['marshall'] == 'Marshall Attack' and lines['bird'] == 'Bird Variation'
+    # Lichess gives the same name to 5...Be7 and to 9.h3: the deeper line keeps its own fallback.
+    assert lines['closed'] == 'Closed' and lines['closed-main'] == 'Closed, 9.h3'
+    assert len(set(lines.values())) == len(lines)
+    ends = set(opening_lines.terminal('spagnola'))
+    assert {'spagnola:closed-main', 'spagnola:marshall', 'spagnola:anti-marshall', 'spagnola:berlin-wall'} <= ends
+    assert not ends & {'spagnola:morphy', 'spagnola:closed', 'spagnola:open', 'spagnola:berlin'}
 
 
 def test_catalog_counts_the_games_that_reached_each_line(client):
@@ -89,6 +100,24 @@ def test_as_black_the_opponent_opens_and_a_hint_counts_as_help(client):
     for uci in ('c7c6', 'd7d5', 'c6d5'):
         s = play(client, s, uci).json()
     assert s['status'] == 'complete' and s['line']['name'] == 'Panov Attack' and s['review']['streak'] == 0
+
+
+def test_ruy_lopez_review_as_black_reaches_the_berlin_wall_and_its_drill_starts_after_the_marshall(client):
+    moves = [m.uci() for m in _sans('e4 e5 Nf3 Nc6 Bb5 Nf6 O-O Nxe4 d4 Nd6 Bxc6 dxc6 dxe5 Nf5 Qxd8+ Kxd8 Nc3')]
+    with main.database() as con:
+        con.execute("INSERT INTO games(id,initial_fen,moves,player_color,elo,title,created_at,source) VALUES(?,?,?,?,?,?,?,?)",
+                    ('g-berlin', chess.STARTING_FEN, json.dumps(moves), 'b', 1500, 'Berlino', main.now(), 'maia'))
+    family = next(f for f in client.get('/api/opening-lines?color=b').json() if f['id'] == 'spagnola')
+    lines = {l['id']: l for l in family['lines']}
+    assert family['games'] == 1 and lines['spagnola:berlin-wall']['met'] == 1 and lines['spagnola:marshall']['met'] == 0
+    s = client.post('/api/opening-lines/sessions', json={'target': 'spagnola:berlin-wall', 'color': 'b'}).json()
+    assert s['family'] == 'spagnola' and s['familyName'] == 'Partita spagnola' and s['sans'] == ['e4']
+    for uci in ('e7e5', 'b8c6', 'g8f6', 'f6e4', 'e4d6', 'd7c6', 'd6f5', 'e8d8'):
+        s = play(client, s, uci).json()
+    assert s['status'] == 'complete' and s['errors'] == [] and s['line']['name'] == 'Berlin Defense, Berlin Wall'
+    assert s['review']['streak'] == 1
+    g = client.post('/api/drills/line:spagnola:marshall/start', json={'color': 'b', 'target': 3}).json()
+    assert g['drill']['startPly'] == 16 and g['title'].startswith('Partita spagnola: Marshall Attack')
 
 
 def test_a_drill_starts_against_maia_from_the_end_of_a_line(client):
