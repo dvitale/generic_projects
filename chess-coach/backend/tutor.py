@@ -1,5 +1,6 @@
 """DeepSeek explanations over bounded, engine-verified evidence. No chess authority."""
 import json
+import logging
 import os
 from pathlib import Path
 from typing import Literal
@@ -13,6 +14,7 @@ CONFIG_PATH = ROOT / '.secrets' / 'deepseek.json'
 ENDPOINT = 'https://api.deepseek.com/chat/completions'
 PROMPT_VERSION = 'coach-3-decision-quality'
 HTTP_CLIENT = httpx.Client
+log = logging.getLogger(__name__)
 
 
 class TutorError(Exception):
@@ -175,6 +177,9 @@ def request_json(context, model, system=SYSTEM):
         data = response.json()
         choice = data['choices'][0]
         if choice.get('finish_reason') != 'stop':
+            # Record why DeepSeek stopped (length, insufficient_system_resource, content_filter...); never the content.
+            log.warning('DeepSeek incomplete response: finish_reason=%r completion_tokens=%r',
+                        choice.get('finish_reason'), (data.get('usage') or {}).get('completion_tokens'))
             raise ValueError('Incomplete response')
         content = choice['message']['content']
         usage = data.get('usage') or {}

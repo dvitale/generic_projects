@@ -105,3 +105,14 @@ def test_timeout_incomplete_and_concurrent_requests(client,monkeypatch):
         assert client.post(path,json={'version':6}).status_code==429
     finally:
         main.tutor_lock.release()
+
+
+def test_incomplete_response_logs_finish_reason_without_content(monkeypatch, caplog):
+    install_transport(monkeypatch, payload={'choices':[{'finish_reason':'length','message':{'content':'{"segreto":'}}],
+                                            'usage':{'completion_tokens':4200}})
+    monkeypatch.setattr(tutor, 'configuration', lambda: ('key', 'deepseek-flash'))
+    with caplog.at_level('WARNING', logger='backend.tutor'), pytest.raises(tutor.TutorError) as error:
+        tutor.request_json({}, 'deepseek-flash')
+    assert error.value.status == 502
+    assert "finish_reason='length'" in caplog.text and 'completion_tokens=4200' in caplog.text
+    assert 'segreto' not in caplog.text
