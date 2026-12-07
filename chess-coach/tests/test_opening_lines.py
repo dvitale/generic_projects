@@ -145,7 +145,7 @@ def test_colle_zukertort_review_as_white_reaches_ne5_and_its_drill_starts_there(
 def test_colle_zukertort_plan_and_line_idea_reach_the_catalogue_the_review_and_the_drill(client):
     families = {f['id']: f for f in client.get('/api/opening-lines?color=w').json()}
     plan = families['zukertort']['plan']
-    assert len(plan) == 5 and plan[0].startswith('Schema:') and families['italiana']['plan'] == []
+    assert len(plan) == 6 and plan[0].startswith('Schema:') and families['italiana']['plan'] == []
     ideas = {l['id']: l['idea'] for l in families['zukertort']['lines']}
     # Every line the review can end on has its own idea; the lines it only passes through need none.
     assert all(ideas[i] for i in opening_lines.terminal('zukertort')) and ideas['zukertort:b3'] is None

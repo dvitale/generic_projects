@@ -21,6 +21,7 @@ test('Line review rejects a move out of book, shows the theory and ends with the
   await boardMove(page,'d2d4')
   await expect(page.getByText('✗ d4 non è la teoria.')).toBeVisible()
   await expect(page.getByText('Qui si gioca e4',{exact:false})).toBeVisible()
+  await expect(page.locator('.analysis-arrow-shape[data-from="e2"][data-to="e4"]')).toHaveCount(1)
   await expect(page.locator('[data-square="d2"] img')).toBeVisible()
   await boardMove(page,'e2e4')
   // The theory is asked for at once, while the reply is still held back: the board must not stay blocked.
@@ -29,11 +30,14 @@ test('Line review rejects a move out of book, shows the theory and ends with the
   await expect(page.locator('[data-square="e5"] img')).toBeVisible()
   await expect(page.getByText('Tocca a te: gioca la mossa di teoria')).toBeVisible()
   await expect(page.getByText('La teoria qui:',{exact:false})).toContainText('Nf3')
+  // The theory move is drawn on the board too, and the arrow goes once it is played.
+  await expect(page.locator('.analysis-arrow-shape[data-from="g1"][data-to="f3"]')).toHaveCount(1)
   // Once shown, the button says why it is off instead of just greying out.
   await expect(page.getByRole('button',{name:'Mossa di teoria mostrata qui sopra: giocala sulla scacchiera'})).toBeDisabled()
   await boardMove(page,'g1f3')
   await expect(page.locator('[data-square="c6"] img')).toBeVisible()
   await expect(page.getByLabel('Mosse giocate')).toHaveText('1. e4 e5 2. Nf3 Nc6')
+  await expect(page.locator('.analysis-arrow-shape')).toHaveCount(0)
   await boardMove(page,'f1c4')
   await expect(page.getByRole('heading',{name:'Linea completata, con aiuti: Hungarian Defense'})).toBeVisible()
   await expect(page.locator('.line-errors')).toContainText('1. hai giocato d4; la teoria è e4')

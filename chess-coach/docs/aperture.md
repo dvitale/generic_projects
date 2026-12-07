@@ -153,11 +153,18 @@ Bianco, perché lo schema si capisce solo dopo l’arrocco e il cavallo in e5:
   12.c3 (il cambio degli alfieri campochiaro), quella con 8…b6 9.Ce5 Ab7 10.f4 (l’attacco sul re), la
   semplificazione 8…cxd4 9.exd4 fino a 12.Ce5, la variante simmetrica (…b6, …Ab7, …Ae7) con 10.f4, e l’ordine di
   mosse con 4.Cbd2 (Zukertort Variation per Lichess) con 5…cxd4;
-- le risposte che evitano lo schema: 3…c5 4.b3, l’Anti-Colle 3…Af5 (con 4.Ad3 e6 5.Axf5 exf5), 3…Ag4 4.Cbd2, 3…c6
-  4.Ad3 Ag4 e la formazione Grünfeld (3…g6 4.Ad3 Ag7, poi arrocco e b3).
+- le risposte che evitano lo schema: 3…c5, l’Anti-Colle 3…Af5 (con 4.Ad3 e6 5.Axf5 exf5), 3…Ag4, 3…c6 4.Ad3 Ag4 e
+  la formazione Grünfeld (3…g6).
 
-Oltre le mosse con nome, le continuazioni fino alla 12ª mossa sono la prima scelta di Stockfish (profondità 18–20),
-verificata a ogni passo; tutte le posizioni finali restano fra −0,24 e +0,37. Lichess chiama la posizione dopo 5.b3
+**Un solo piano.** Dal 7 dicembre 2026 il Bianco gioca lo stesso schema in tutte le linee, anche contro le risposte
+che lo evitano. Le linee contro …e6 e …c5 sono la teoria dello schema, con f4 come piano d'attacco; nelle cinque
+risposte che lo evitano, a ogni sua mossa il Bianco sceglie, fra le mosse dello schema non ancora giocate (Ad3, b3, Ab2, O-O, Cbd2, Ce5),
+quella che Stockfish preferisce, purché non costi più di 0,5 rispetto alla mossa migliore (profondità 20). Solo
+quando nessuna rientra in quel margine, o lo schema è completo, gioca la prima scelta di Stockfish; le mosse del
+Nero sono la prima scelta di Stockfish (profondità 18). La mossa migliore, contro le deviazioni, sarebbe quasi
+sempre c4: rinunciarvi costa fino a 0,5 a mossa e i costi si sommano. Alla profondità 22 le linee contro …e6 e
+…c5 e quella contro 3…c5 finiscono fra −0,08 e +0,40; quelle contro 3…Ag4, 3…c6, la Grünfeld e l’Anti-Colle fra
+−0,63 e −0,32: il prezzo di un solo piano, che il riquadro Idee della linea riporta linea per linea. Lichess chiama la posizione dopo 5.b3
 «Rubinstein Opening» e «Colle System» quasi tutte le altre: qui portano un nome descrittivo, per esempio
 «Colle-Zukertort, 8...Qe7 9.Ne5». Le difese indiane (1…Cf6 seguito da …g6 o …b6) non ci sono, perché la famiglia
 parte da 1…d5.
@@ -195,7 +202,7 @@ Lo si ricava dal codice (`useOpeningDrillController.ts`):
     posizione, non l'ordine delle mosse;
   - una mossa fuori dal libro non viene giocata: l'errore è registrato una volta per posizione, con tutte le mosse
     provate, e compare la mossa di teoria;
-  - **Mostra la mossa di teoria** è un aiuto e conta come tale. Quando la mossa di teoria è già scritta sopra (dopo l’aiuto o dopo una mossa sbagliata), il pulsante si spegne e dice «Mossa di teoria mostrata qui sopra: giocala sulla scacchiera».
+  - **Mostra la mossa di teoria** è un aiuto e conta come tale. La mossa di teoria mostrata, dopo l’aiuto o dopo una mossa sbagliata, è scritta nel pannello e disegnata sulla scacchiera con una freccia verde, che sparisce quando la giochi. Quando la mossa di teoria è già scritta sopra (dopo l’aiuto o dopo una mossa sbagliata), il pulsante si spegne e dice «Mossa di teoria mostrata qui sopra: giocala sulla scacchiera».
   - La risposta dell’avversario compare circa 0,65 secondi dopo la tua mossa; fino ad allora la scacchiera non accetta mosse.
 
   L'avversario risponde subito dal libro. Se il ripasso arriva dal piano, cioè da una linea in scadenza, va verso

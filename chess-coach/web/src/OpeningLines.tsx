@@ -1,6 +1,6 @@
 import {useEffect,useMemo,useState} from 'react'
 import {Chess} from 'chess.js'
-import Board from './Board'
+import Board,{type AnalysisArrow} from './Board'
 import MiniBoard from './MiniBoard'
 import InfoNote from './InfoNote'
 import {api} from './api'
@@ -81,13 +81,15 @@ export function LineReview({session,onSession,onDrill,onRestart}:{session:LineSe
   const before=useMemo(()=>{if(!session.reply)return null;const c=new Chess();for(const m of session.moves.slice(0,-1))c.move({from:m.slice(0,2),to:m.slice(2,4),promotion:m[4]});return c.fen()},[session.id,session.version,session.reply])
   useEffect(()=>{if(!replyKey)return;const t=setTimeout(()=>setRevealed(replyKey),650);return()=>clearTimeout(t)},[replyKey])
   const shown=pending&&before?before:session.fen
+  // The theory move, once shown in the panel, is also drawn on the board as an arrow.
+  const theory=useMemo<AnalysisArrow[]>(()=>(session.expected??[]).flatMap((san,rank)=>{try{const m=new Chess(session.fen).move(san);return[{move:m.from+m.to+(m.promotion??''),source:'solution' as const,rank}]}catch{return[]}}),[session.fen,session.expected])
   const last=pending?session.moves.at(-2):session.moves.at(-1)
   async function call(path:string,body:unknown){setBusy(true);setError('');try{onSession(await api<LineSession>(`/opening-lines/sessions/${session.id}/${path}`,body))}catch(e){setError((e as Error).message)}finally{setBusy(false)}}
   const mine=session.status==='active'&&session.turn===session.color
   const done=session.status==='complete'
   return <div className="training-layout line-review">
     <section className="board-column"><div className="player-row"><span className="avatar">♞</span><div className="player-info"><strong>{session.familyName}</strong><small>{session.color==='w'?'Giochi col Bianco':'Giochi col Nero'} · {done?'Linea completata':mine?'Tocca a te: gioca la mossa di teoria':'L’avversario risponde dal libro'}</small></div></div>
-      <Board fen={shown} orientation={orientation} legalMoves={session.legalMoves} interactive={mine&&!busy&&!pending} onMove={m=>call('move',{move:m,version:session.version})} lastMove={last} animateMove={!pending}/>
+      <Board fen={shown} orientation={orientation} legalMoves={session.legalMoves} interactive={mine&&!busy&&!pending} analysisArrows={pending?[]:theory} onMove={m=>call('move',{move:m,version:session.version})} lastMove={last} animateMove={!pending}/>
     </section>
     <aside className="coach-column"><section className="panel">
       <span className="eyebrow">RIPASSO DELLA LINEA</span><h2>{session.target?`${session.familyName}: ${session.target}`:session.familyName}</h2>

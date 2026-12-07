@@ -131,19 +131,20 @@ FAMILIES = [
          ('cxd4', 'd4 d5 Nf3 Nf6 e3 e6 Bd3 c5 b3 Nc6 O-O Bd6 Bb2 O-O Nbd2 cxd4 exd4 b6 a3 Bb7 Qe2 Rc8 Ne5', 'Colle-Zukertort, 8...cxd4'),
          ('symmetrical', 'd4 d5 Nf3 Nf6 e3 e6 Bd3 c5 b3 b6 O-O Bb7 Bb2 Be7 Nbd2 O-O Ne5 Nc6 f4 Nb4 Be2 cxd4 Bxd4', 'Colle-Zukertort, Symmetrical'),
          ('nbd2', 'd4 d5 Nf3 Nf6 e3 e6 Nbd2 c5 b3 cxd4 exd4 Bd6 Bd3 O-O O-O b6 Qe2 a5 a4 Qc7 Bb2 Ba6 Bxa6', 'Zukertort Variation, 5...cxd4'),
-         ('c5', 'd4 d5 Nf3 Nf6 e3 c5 b3 cxd4 exd4 Nc6 Bb2 Bg4 Be2 e6 O-O Be7 h3 Bxf3 Bxf3 O-O c3 Qb6 Na3', 'Colle System, 3...c5'),
+         ('c5', 'd4 d5 Nf3 Nf6 e3 c5 Nbd2 e6 b3 b6 Bb2 Be7 Bd3 O-O O-O Bb7 Ne5 Qc7 Qe2 a5 a4 Nc6 Nxc6', 'Colle System, 3...c5'),
          ('anti-colle', 'd4 d5 Nf3 Nf6 e3 Bf5', None),
-         ('anti-colle-bd3', 'd4 d5 Nf3 Nf6 e3 Bf5 Bd3 e6 Bxf5 exf5 Qd3 Qc8 b3 c6 O-O g6 c4 Na6 Nc3 Be7 Ne2 O-O Bd2', 'Colle System, Anti-Colle, 4.Bd3'),
-         ('bg4', 'd4 d5 Nf3 Nf6 e3 Bg4 Nbd2 e6 h3 Bxf3 Nxf3 Nbd7 c4 c6 Bd3 Bd6 Qc2 Qe7 O-O O-O Rd1 Rac8 b3', 'Colle System, 3...Bg4'),
-         ('c6', 'd4 d5 Nf3 Nf6 e3 c6 Bd3 Bg4 c4 e6 O-O Be7 b3 c5 dxc5 O-O Bb2 dxc4 Bxc4 Bxc5 Nbd2 Qe7 h3', 'Colle System, 3...c6'),
-         ('grunfeld', 'd4 d5 Nf3 Nf6 e3 g6 Bd3 Bg7 O-O O-O b3 c5 Nbd2 Nc6 Bb2 cxd4 exd4 Nh5 Re1 Nf4 Bf1 Bf5 c3', 'Colle System, Grünfeld Formation')],
-     # Plans and ideas are written from Stockfish's main lines at the end of each line (depth 22); the numbers quoted
-     # are its evaluations, from White's side. See docs/aperture.md.
+         ('anti-colle-bd3', 'd4 d5 Nf3 Nf6 e3 Bf5 Bd3 e6 Bxf5 exf5 O-O c6 b3 Nbd7 Bb2 Ne4 Ne5 Bd6 Nbd2 Qe7 Nxd7 Qxd7 Nxe4', 'Colle System, Anti-Colle, 4.Bd3'),
+         ('bg4', 'd4 d5 Nf3 Nf6 e3 Bg4 Nbd2 e6 b3 Bb4 Bd3 Ne4 O-O f5 c4 c6 Qc2 Nd7 Ne5 Nxe5 dxe5 O-O f3', 'Colle System, 3...Bg4'),
+         ('c6', 'd4 d5 Nf3 Nf6 e3 c6 Bd3 Bg4 Nbd2 Nbd7 O-O e5 dxe5 Nxe5 b3 Nxd3 cxd3 Bd6 Bb2 O-O h3 Bh5 Qc2', 'Colle System, 3...c6'),
+         ('grunfeld', 'd4 d5 Nf3 Nf6 e3 g6 Nbd2 Bg7 Bd3 O-O O-O c5 b3 cxd4 exd4 Nc6 Bb2 Nh5 Ne5 Nb4 Ndf3 Nxd3 Nxd3', 'Colle System, Grünfeld Formation')],
+     # Plans and ideas are written from Stockfish's main lines at the end of each line; the numbers quoted are its
+     # evaluations from White's side (moves at depth 20, final positions at depth 22). See docs/aperture.md.
      'plan': [
          'Schema: d4, Cf3, e3, Ad3, b3, Ab2, O-O e Cbd2, nello stesso ordine contro …e6 e …c5.',
          'Piano del Bianco: Ce5, poi f4 per sostenerlo; torre in f3 e h3, oppure donna verso h5, con l’alfiere d3 che punta su h7.',
          'Quando il centro si apre (dxc5, c4, oppure …cxd4 exd4 seguito da c4) si libera la diagonale dell’alfiere b2.',
          'Contro …Cb4, che vuole cambiare l’alfiere d3, gioca a3 prima che arrivi, oppure Ae2 per tenerlo.',
+         'Contro le altre risposte (…Af5, …Ag4, …c6, …c5, …g6) si gioca lo stesso schema, una mossa alla volta: ognuna costa al massimo 0,5 rispetto alla mossa migliore di Stockfish, ma i costi si sommano e alcune linee finiscono intorno a −0,5.',
          'Col Nero: …Cb4 e …Aa3 cambiano i pezzi che attaccano, …cxd4 apre la colonna c, e uscire con l’alfiere prima di …e6 (…Af5, …Ag4) toglie al Bianco l’attacco su h7.'],
      'ideas': {
          'main-qe7': 'Il cambio degli alfieri campo scuro dopo …Aa3 non costa nulla al Bianco: Stockfish valuta quasi uguali 11.Axa3 (+0,33) e 11.Dc1 (+0,31), che lo evita. Dopo 12.c3 il cavallo e5 resta saldo: il Bianco continua con Te1 e Cdf3, oppure con f4 e g4 contro il re.',
@@ -151,11 +152,11 @@ FAMILIES = [
          'cxd4': 'Dopo …cxd4 exd4 la colonna c è del Nero e il Bianco ha la casa e5: il cavallo ci resta, e il Bianco prepara f4, Tae1 e g4 contro il re; c3 chiude la colonna c e sostiene d4.',
          'symmetrical': 'Il Nero copia lo schema con …b6 e …Ab7 e sfrutta la casa b4: dopo 10.f4 Cb4 11.Ae2 cxd4 12.Axd4 è lui a stare un po’ meglio (−0,15). Alla mossa 10 Stockfish preferisce di poco 10.Cxc6 (+0,11) o 10.a3 (+0,05), che toglie b4 al cavallo, a 10.f4 (−0,06).',
          'nbd2': 'Con 4.Cbd2 prima di Ad3 il Bianco arriva allo stesso schema, ma il Nero cambia subito in d4: dopo 5…cxd4 6.exd4 il Bianco ha di nuovo il pedone d4 e la casa e5. La linea finisce col cambio degli alfieri campochiaro (12.Axa6); dopo la ripresa il piano è c4, contro il pedone d5.',
-         'c5': 'Contro 3…c5 4.b3 il Nero cambia in d4 e porta l’alfiere in g4 prima di …e6: senza un alfiere in d3 che punti su h7, l’attacco sul re non c’è. Il Bianco prende la coppia degli alfieri con h3, sostiene d4 con c3 e porta il cavallo da a3 in c2; la posizione è pari (0,00).',
-         'anti-colle-bd3': 'Il Nero sviluppa l’alfiere in f5 prima di …e6, e il Bianco lo cambia con 4.Ad3. Al Nero restano i pedoni doppiati sulla colonna f, che chiudono il lato di re: il Bianco gioca sul lato di donna con c4, c5 e b4 (prima linea di Stockfish, +0,14).',
-         'bg4': 'Con 3…Ag4 il Bianco rimanda lo schema b3/Ab2: h3 prende la coppia degli alfieri e c4 lotta per il centro, b3 e Ab2 arrivano solo alle mosse 12 e 13. Il Nero prepara …e5; dopo dxe5 Cxe5 il Bianco gioca Ae2 per cambiare il cavallo (+0,25).',
-         'c6': 'Il Nero mette l’alfiere in g4 prima di chiuderlo con …e6, e il Bianco risponde con c4 e poi b3, Ab2 e Cbd2. Dopo 12.h3 l’alfiere deve decidere: 12…Ah5 è la scelta migliore (+0,20), mentre 12…Axf3 lascia al Bianco la coppia degli alfieri (+0,60).',
-         'grunfeld': 'Contro …g6 e …Ag7 l’alfiere b2 si scontra con quello in g7 e non c’è un attacco su h7: le idee del Bianco sono Ce5 e il cambio in e5. Qui sta un po’ meglio il Nero (−0,21), perché il suo cavallo arriva in f4 e attacca l’alfiere campochiaro.'}},
+         'c5': 'Contro 3…c5 lo schema resta tutto: 4.Cbd2, b3, Ab2, Ad3, arrocco e 9.Ce5, sempre entro 0,2 dalla mossa migliore di Stockfish (4.Cbd2 +0,01, 4.c4 +0,21). Dopo …Dc7 il Bianco gioca De2 e a4, poi cambia il cavallo in c6; la posizione finale è pari (+0,09).',
+         'anti-colle-bd3': 'Il Nero sviluppa l’alfiere in f5 prima di …e6, e 4.Ad3 lo cambia: lo schema perde l’alfiere che punta su h7, ma il resto si gioca uguale (arrocco, b3, Ab2, Ce5, Cbd2). Qui Ce5 costa più del solito (9.Ce5 −0,32, 9.c4 −0,05), perché il cavallo nero in d7 lo contrasta: il Bianco finisce per cambiare in d7 e poi in e4 (−0,32).',
+         'bg4': 'Contro 3…Ag4 lo schema costa più che altrove: 5.b3 vale −0,23 e 5.h3 +0,10. Dopo …Ab4, …Ce4 e …f5 il Nero tiene e4 con un pedone; il Bianco completa con Ad3 e arrocco, poi gioca c4, Dc2 e Ce5. È la posizione finale più difficile della famiglia (−0,63).',
+         'c6': 'Contro 3…c6 e 4…Ag4 il Nero libera il gioco con …e5: 6.O-O vale −0,18 (6.h3 +0,05), poi 6…e5 libera il gioco nero e il cambio in d3 lascia al Nero la coppia degli alfieri. Lo schema si completa con b3 e Ab2; la posizione finale è −0,49.',
+         'grunfeld': 'Contro …g6 e …Ag7 l’alfiere b2 si scontra con quello in g7 e non c’è attacco su h7. Lo schema si gioca lo stesso (Cbd2, Ad3, arrocco, b3, Ab2, Ce5), ma all’inizio 4.c4 varrebbe di più (+0,33, contro +0,02 di 4.Cbd2). Dopo …cxd4 exd4 il cavallo nero arriva in b4 e cambia l’alfiere d3; la posizione finale è −0,36.'}},
 ]
 
 ROOT = chess.STARTING_FEN
