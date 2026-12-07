@@ -1,8 +1,12 @@
 import {test,expect,type Page} from '@playwright/test'
+import {Chess} from 'chess.js'
 
 async function boardMove(page:Page,move:string){
+  // The board takes clicks only once the opponent's reply is shown: a click before that is ignored, as in the app.
+  const from=page.locator(`[data-square="${move.slice(0,2)}"]`)
+  await expect(from).toHaveClass(/can-drag/)
   const response=page.waitForResponse(r=>r.url().endsWith('/move')&&r.request().method()==='POST')
-  await page.locator(`[data-square="${move.slice(0,2)}"]`).click();await page.locator(`[data-square="${move.slice(2,4)}"]`).click()
+  await from.click();await page.locator(`[data-square="${move.slice(2,4)}"]`).click()
   return response
 }
 
@@ -19,11 +23,14 @@ test('Line review rejects a move out of book, shows the theory and ends with the
   await expect(page.getByText('Qui si gioca e4',{exact:false})).toBeVisible()
   await expect(page.locator('[data-square="d2"] img')).toBeVisible()
   await boardMove(page,'e2e4')
+  // The theory is asked for at once, while the reply is still held back: the board must not stay blocked.
+  await page.getByRole('button',{name:'Mostra la mossa di teoria'}).click()
   await expect(page.getByLabel('Mosse giocate')).toHaveText('1. e4 e5')
   await expect(page.locator('[data-square="e5"] img')).toBeVisible()
   await expect(page.getByText('Tocca a te: gioca la mossa di teoria')).toBeVisible()
-  await page.getByRole('button',{name:'Mostra la mossa di teoria'}).click()
   await expect(page.getByText('La teoria qui:',{exact:false})).toContainText('Nf3')
+  // Once shown, the button says why it is off instead of just greying out.
+  await expect(page.getByRole('button',{name:'Mossa di teoria mostrata qui sopra: giocala sulla scacchiera'})).toBeDisabled()
   await boardMove(page,'g1f3')
   await expect(page.locator('[data-square="c6"] img')).toBeVisible()
   await expect(page.getByLabel('Mosse giocate')).toHaveText('1. e4 e5 2. Nf3 Nc6')
@@ -80,7 +87,11 @@ test('A drill as on Maia Chess: line on the board, target, extend, end and the d
     const id=await page.evaluate(()=>localStorage.getItem('chess-coach-drill'))
     const g=await(await request.get('/api/games/'+id)).json()
     const response=page.waitForResponse(r=>r.url().endsWith('/moves')&&r.request().method()==='POST')
-    await page.locator(`[data-square="${g.legalMoves[0].slice(0,2)}"]`).click();await page.locator(`[data-square="${g.legalMoves[0].slice(2,4)}"]`).click()
+    // Maia samples its replies: a move that allows mate in one (or ends the game) would end the drill by chance.
+    const safe=(uci:string)=>{const c=new Chess(g.fen);c.move({from:uci.slice(0,2),to:uci.slice(2,4),promotion:uci[4]})
+      return !c.isGameOver()&&c.moves({verbose:true}).every(m=>{const r=new Chess(c.fen());r.move(m.san);return !r.isCheckmate()})}
+    const move=g.legalMoves.find(safe)??g.legalMoves[0]
+    await page.locator(`[data-square="${move.slice(0,2)}"]`).click();await page.locator(`[data-square="${move.slice(2,4)}"]`).click()
     await response
   }
   await page.goto('/?section=drill')
@@ -125,4 +136,25 @@ test('The Ruy Lopez family lists its lines and starts a drill after the Marshall
   await page.getByRole('button',{name:'Avvia Partita spagnola contro Maia'}).click()
   await expect(page.locator('.player-info strong').getByText('Partita spagnola: Marshall Attack',{exact:true})).toBeVisible()
   await expect(page.locator('[data-square="d5"] img')).toBeVisible()
+})
+
+test('The Colle-Zukertort family lists its lines and starts a drill after the knight reaches e5',async({page})=>{
+  await page.goto('/?section=drill')
+  await expect(page.getByRole('heading',{name:'Colle-Zukertort',level:3})).toBeVisible()
+  const options=await page.getByLabel('Linea di Colle-Zukertort').locator('option').allTextContents()
+  expect(options.some(o=>o.includes('Colle System, Anti-Colle'))).toBe(true)
+  await page.getByLabel('Linea di Colle-Zukertort').selectOption('zukertort:main-qe7')
+  await page.getByRole('button',{name:'Avvia Colle-Zukertort contro Maia'}).click()
+  await expect(page.locator('.player-info strong').getByText('Colle-Zukertort: Colle-Zukertort, 8...Qe7 9.Ne5',{exact:true})).toBeVisible()
+  await expect(page.locator('[data-square="e5"] img')).toBeVisible()
+})
+
+test('A Colle-Zukertort drill shows the plan of the opening and the idea of the line',async({page})=>{
+  await page.goto('/?section=drill')
+  await page.getByLabel('Linea di Colle-Zukertort').selectOption('zukertort:main-b6')
+  await page.getByRole('button',{name:'Avvia Colle-Zukertort contro Maia'}).click()
+  const plan=page.locator('.coach-column .line-plan')
+  await expect(plan.getByText('Idee della linea')).toBeVisible()
+  await expect(plan.getByText(/Con 10\.f4 il cavallo e5 è sostenuto/)).toBeVisible()
+  await expect(plan.getByText(/^Piano del Bianco: Ce5/)).toBeVisible()
 })

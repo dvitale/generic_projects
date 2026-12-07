@@ -10,7 +10,7 @@ import { paceServerReply } from './engine/play'
 import type { Color, Game } from './types'
 import MiniBoard from './MiniBoard'
 import {useMoveSuggestion,SuggestionBox} from './MoveSuggestion'
-import {OpeningFamilies,LineReview,type LineSession,type LineStart} from './OpeningLines'
+import {OpeningFamilies,LineReview,LinePlan,type LineSession,type LineStart} from './OpeningLines'
 import DrillReview from './DrillReview'
 import OpeningStatus from './OpeningStatus'
 
@@ -103,7 +103,7 @@ export default function Drills({onReview,startTemplateId,onStarted,startLineId,o
         <SuggestionBox suggestion={hint.suggestion} elo={game.elo}/>
         <LichessAnalysis key={game.id} fen={game.fen} orientation={game.playerColor} game={game}/>
       </section>
-      <aside className="coach-column"><section className="panel"><span className="eyebrow">PRATICA DI UNA SEQUENZA</span><h2>{game.drill.theme}</h2><p>{game.drill.goal}</p><OpeningStatus game={game} ply={game.version} engine={game.engineLabel??'Maia'}/><p className="drill-count">{game.drill.target?`${game.drill.decisions} / ${game.drill.target} decisioni`:`${game.drill.decisions} decisioni · senza limite`}</p>{game.drill.target>0&&<progress value={game.drill.decisions} max={game.drill.target}/>}
+      <aside className="coach-column"><section className="panel"><span className="eyebrow">PRATICA DI UNA SEQUENZA</span><h2>{game.drill.theme}</h2><p>{game.drill.goal}</p><LinePlan plan={game.drill.plan} idea={game.drill.idea} open/><OpeningStatus game={game} ply={game.version} engine={game.engineLabel??'Maia'}/><p className="drill-count">{game.drill.target?`${game.drill.decisions} / ${game.drill.target} decisioni`:`${game.drill.decisions} decisioni · senza limite`}</p>{game.drill.target>0&&<progress value={game.drill.decisions} max={game.drill.target}/>}
       {game.drill.complete?<div className="drill-target" role="status"><p><strong>{game.result?'Partita conclusa.':`Traguardo raggiunto (${game.drill.decisions}/${game.drill.target} mosse).`}</strong> {game.result?'Guarda la valutazione del drill.':'Prolunga il drill o termina con la valutazione.'}</p>
         <button className="primary full" disabled={busy} onClick={()=>setReviewOpen(true)}>Termina e valuta →</button>{!game.result&&<button className="full" disabled={busy} onClick={()=>void setDrillTarget(0,false)}>Prolunga il drill</button>}</div>
       :game.drill.decisions>0&&<button className="full" disabled={busy||thinking||game.turn!==game.playerColor} onClick={()=>void setDrillTarget(game.drill!.decisions,true)} title="Chiude il drill qui e mostra la valutazione">Termina e valuta</button>}<button className="full" disabled={busy||!game.canUndo} onClick={undo}>Annulla ultima mossa</button><p className="muted">La revisione valuta solo le tue decisioni dopo la posizione iniziale del drill.</p><button className="primary full" disabled={busy||thinking||game.version===game.drill.startPly} onClick={()=>onReview(game)}>{game.drill.complete?'Rivedi il drill':'Rivedi fin qui'} →</button></section><PgnExport game={game}/></aside>

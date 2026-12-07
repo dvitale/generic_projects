@@ -389,6 +389,8 @@ def game_view(row):
         drill = {"name": session["template_name"], "goal": session["goal"], "theme": session["theme"],
                  "target": session["target"], "decisions": count, "startPly": session["start_ply"], "templateId": session["template_id"],
                  "complete": drill_done(session, count) or outcome is not None}
+        if session["template_id"].startswith("line:"):
+            drill |= opening_lines.ideas(session["template_id"].removeprefix("line:"))
     return {"id": row["id"], "number": row["number"], "fen": board.fen(), "initialFen": row["initial_fen"],
             "moves": moves, "version": len(moves), "revision": row['revision'], "playerColor": row["player_color"],
             "canUndo": not row['termination'] and row['source'] in PLAYABLE and undo_ply(row, session) is not None,

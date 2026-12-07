@@ -1009,6 +1009,10 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .opening-family .opening-line-pick select{width:100%}
 .opening-family-actions{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .opening-family-lines{grid-column:1/-1;font-size:var(--fs-sm)}
+.line-plan{grid-column:1/-1;font-size:var(--fs-sm);margin:8px 0}
+.line-plan summary{cursor:pointer;font-weight:600}
+.line-plan ul{margin:6px 0;padding-left:18px;display:grid;gap:4px}
+.line-plan-idea{border-left:3px solid var(--accent);padding-left:10px;margin:6px 0}
 .opening-family-lines ul{list-style:none;padding:0;margin:8px 0;display:grid;gap:6px}
 .opening-family-lines li{display:grid;gap:2px}
 .opening-family-lines li small{padding-left:24px}

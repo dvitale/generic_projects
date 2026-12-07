@@ -12,7 +12,7 @@ def play(client, s, uci):
 
 
 def test_every_line_is_legal_starts_from_its_family_and_has_a_name():
-    assert len(opening_lines.FAMILY) == 8 and len(opening_lines.LINE) == 80
+    assert len(opening_lines.FAMILY) == 9 and len(opening_lines.LINE) == 92
     for family in opening_lines.FAMILY.values():
         for line in family['lines']:
             assert line['moves'][:len(family['rootMoves'])] == family['rootMoves'] and line['name']
@@ -33,6 +33,18 @@ def test_ruy_lopez_family_names_its_lines_and_branches_after_the_closed_variatio
     ends = set(opening_lines.terminal('spagnola'))
     assert {'spagnola:closed-main', 'spagnola:marshall', 'spagnola:anti-marshall', 'spagnola:berlin-wall'} <= ends
     assert not ends & {'spagnola:morphy', 'spagnola:closed', 'spagnola:open', 'spagnola:berlin'}
+
+
+def test_colle_zukertort_family_names_its_lines_and_ends_after_the_knight_reaches_e5():
+    # Every line reaches at least White's 12th move: shorter lines leave too little to drill.
+    assert all(len(l['moves']) >= 23 for l in opening_lines.FAMILY['zukertort']['lines'] if l['id'] in opening_lines.terminal('zukertort'))
+    lines = {l['id'].removeprefix('zukertort:'): l['name'] for l in opening_lines.FAMILY['zukertort']['lines']}
+    assert lines['nbd2'] == 'Zukertort Variation, 5...cxd4' and lines['anti-colle'] == 'Colle System, Anti-Colle'
+    # Lichess calls 5.b3 the Rubinstein Opening: inside this family the line keeps its own name.
+    assert lines['b3'] == 'Colle-Zukertort, 5.b3' and len(set(lines.values())) == len(lines)
+    ends = set(opening_lines.terminal('zukertort'))
+    assert {'zukertort:main-qe7', 'zukertort:symmetrical', 'zukertort:grunfeld'} <= ends
+    assert not ends & {'zukertort:b3', 'zukertort:anti-colle'} and len(ends) == 10
 
 
 def test_catalog_counts_the_games_that_reached_each_line(client):
@@ -118,6 +130,31 @@ def test_ruy_lopez_review_as_black_reaches_the_berlin_wall_and_its_drill_starts_
     assert s['review']['streak'] == 1
     g = client.post('/api/drills/line:spagnola:marshall/start', json={'color': 'b', 'target': 3}).json()
     assert g['drill']['startPly'] == 16 and g['title'].startswith('Partita spagnola: Marshall Attack')
+
+
+def test_colle_zukertort_review_as_white_reaches_ne5_and_its_drill_starts_there(client):
+    s = client.post('/api/opening-lines/sessions', json={'target': 'zukertort:main-qe7', 'color': 'w'}).json()
+    assert s['family'] == 'zukertort' and s['familyName'] == 'Colle-Zukertort' and s['moves'] == []
+    for uci in ('d2d4', 'g1f3', 'e2e3', 'f1d3', 'b2b3', 'e1g1', 'c1b2', 'b1d2', 'f3e5', 'e3d4', 'b2a3', 'c2c3'):
+        s = play(client, s, uci).json()
+    assert s['status'] == 'complete' and s['errors'] == [] and s['line']['name'] == 'Colle-Zukertort, 8...Qe7 9.Ne5'
+    g = client.post('/api/drills/line:zukertort:main-qe7/start', json={'color': 'w', 'target': 3}).json()
+    assert g['drill']['startPly'] == 23 and g['title'].startswith('Colle-Zukertort: Colle-Zukertort, 8...Qe7 9.Ne5')
+
+
+def test_colle_zukertort_plan_and_line_idea_reach_the_catalogue_the_review_and_the_drill(client):
+    families = {f['id']: f for f in client.get('/api/opening-lines?color=w').json()}
+    plan = families['zukertort']['plan']
+    assert len(plan) == 5 and plan[0].startswith('Schema:') and families['italiana']['plan'] == []
+    ideas = {l['id']: l['idea'] for l in families['zukertort']['lines']}
+    # Every line the review can end on has its own idea; the lines it only passes through need none.
+    assert all(ideas[i] for i in opening_lines.terminal('zukertort')) and ideas['zukertort:b3'] is None
+    s = client.post('/api/opening-lines/sessions', json={'target': 'zukertort:grunfeld', 'color': 'b'}).json()
+    assert s['plan'] == plan and s['idea'].startswith('Contro …g6 e …Ag7')
+    g = client.post('/api/drills/line:zukertort:symmetrical/start', json={'color': 'w', 'target': 3}).json()
+    assert g['drill']['plan'] == plan and '10.a3 (+0,05)' in g['drill']['idea']
+    g = client.post('/api/drills/line:russa:damiano-qe2/start', json={'color': 'w', 'target': 3}).json()
+    assert g['drill']['plan'] == [] and g['drill']['idea'] is None
 
 
 def test_a_drill_starts_against_maia_from_the_end_of_a_line(client):

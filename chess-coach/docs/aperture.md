@@ -116,7 +116,7 @@ tutte le mosse. Dopo la mossa 5 le nostre modalità sono diverse dalla sua, quin
 
 Dall'11 novembre 2026, in **Drill → Aperture** (la prima sezione del catalogo), ci sono sette famiglie: Partita italiana, Difesa scandinava, Difesa russa
 (Petroff), Sistema London, Difesa siciliana, Difesa Caro-Kann e Gambetto di donna. Dal 5 dicembre 2026 c'è anche la
-Partita spagnola: otto famiglie, con 80 linee in tutto
+Partita spagnola e dal 7 dicembre 2026 il Colle-Zukertort: nove famiglie, con 92 linee in tutto
 (`backend/opening_lines.py`).
 
 ### Da dove vengono le linee
@@ -145,6 +145,32 @@ Il catalogo Lichess chiama «Closed» sia 5…Ae7 sia la posizione dopo 9.h3: la
 Il nome Lichess del muro di Berlino («Berlin Defense, l'Hermet Variation, Berlin Wall Defense») è accorciato in
 «Berlin Defense, Berlin Wall».
 
+Neanche il **Colle-Zukertort** (1.d4 d5 2.Cf3 Cf6 3.e3 e6 4.Ad3 c5 5.b3, poi Ab2, O-O, Cbd2 e Ce5) è nel catalogo di
+Maia Chess. Le sue 12 linee partono da 3.e3 e servono a entrambi i colori. Ognuna arriva almeno alla 12ª mossa del
+Bianco, perché lo schema si capisce solo dopo l’arrocco e il cavallo in e5:
+
+- lo schema contro …e6 e …c5: dopo 5.b3, la linea principale con 8…De7 9.Ce5 cxd4 10.exd4 Aa3 11.Axa3 Dxa3
+  12.c3 (il cambio degli alfieri campochiaro), quella con 8…b6 9.Ce5 Ab7 10.f4 (l’attacco sul re), la
+  semplificazione 8…cxd4 9.exd4 fino a 12.Ce5, la variante simmetrica (…b6, …Ab7, …Ae7) con 10.f4, e l’ordine di
+  mosse con 4.Cbd2 (Zukertort Variation per Lichess) con 5…cxd4;
+- le risposte che evitano lo schema: 3…c5 4.b3, l’Anti-Colle 3…Af5 (con 4.Ad3 e6 5.Axf5 exf5), 3…Ag4 4.Cbd2, 3…c6
+  4.Ad3 Ag4 e la formazione Grünfeld (3…g6 4.Ad3 Ag7, poi arrocco e b3).
+
+Oltre le mosse con nome, le continuazioni fino alla 12ª mossa sono la prima scelta di Stockfish (profondità 18–20),
+verificata a ogni passo; tutte le posizioni finali restano fra −0,24 e +0,37. Lichess chiama la posizione dopo 5.b3
+«Rubinstein Opening» e «Colle System» quasi tutte le altre: qui portano un nome descrittivo, per esempio
+«Colle-Zukertort, 8...Qe7 9.Ne5». Le difese indiane (1…Cf6 seguito da …g6 o …b6) non ci sono, perché la famiglia
+parte da 1…d5.
+
+Il Colle-Zukertort ha anche un riquadro **Idee della linea**: il piano della famiglia (lo schema, l’attacco con Ce5 e
+f4, quando si apre la diagonale dell’alfiere b2, come risponde il Nero) e l’idea propria di ogni linea finale. Il
+riquadro compare nella scheda del catalogo, sotto la scelta della linea, nel ripasso (chiuso finché la linea non è
+completata, perché nomina le mosse) e nel drill contro Maia, aperto. I testi sono in `backend/opening_lines.py`
+(`plan` e `ideas`), e li ha scritti Claude leggendo le prime tre varianti di Stockfish alla fine di ogni linea
+(profondità 22). Ogni giudizio che confronta due mosse riporta fra parentesi la valutazione di Stockfish, dal punto
+di vista del Bianco: un testo non dice che una mossa o un pezzo è «il migliore» senza un numero che lo sostenga. Le
+altre famiglie non hanno ancora piani.
+
 ### Come funziona un drill di Maia Chess
 
 Lo si ricava dal codice (`useOpeningDrillController.ts`):
@@ -169,7 +195,8 @@ Lo si ricava dal codice (`useOpeningDrillController.ts`):
     posizione, non l'ordine delle mosse;
   - una mossa fuori dal libro non viene giocata: l'errore è registrato una volta per posizione, con tutte le mosse
     provate, e compare la mossa di teoria;
-  - **Mostra la mossa di teoria** è un aiuto e conta come tale.
+  - **Mostra la mossa di teoria** è un aiuto e conta come tale. Quando la mossa di teoria è già scritta sopra (dopo l’aiuto o dopo una mossa sbagliata), il pulsante si spegne e dice «Mossa di teoria mostrata qui sopra: giocala sulla scacchiera».
+  - La risposta dell’avversario compare circa 0,65 secondi dopo la tua mossa; fino ad allora la scacchiera non accetta mosse.
 
   L'avversario risponde subito dal libro. Se il ripasso arriva dal piano, cioè da una linea in scadenza, va verso
   quella linea. Altrimenti sceglie fra le mosse di libro con un peso per ciascuna. Il peso è la somma, sulle linee che
