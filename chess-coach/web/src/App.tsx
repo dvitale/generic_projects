@@ -198,6 +198,8 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   }
   function keepGame(next: Game, newTurn=false) { if(newTurn)moveTime.begin(next); parked.current=null; setGame(next); localStorage.setItem('chess-coach-game', next.id) }
   function fail(reason: unknown) { setError(reason instanceof Error ? reason.message : 'Operazione non riuscita') }
+  /** Archive, profile and exercises refreshed without holding the board: the profile alone can take seconds. */
+  function refreshLater() { refresh().catch(fail) }
   useEffect(() => {
     maia.onStatus = setMaiaStatus
     Promise.all([refresh(), api<{stockfish:string}>('/health').then(h => setStockfish(h.stockfish))]).catch(fail)
@@ -363,7 +365,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
       const next = await api<Game>('/games',{color:firstMove?'w':color==='random'?(Math.random()<.5?'w':'b'):color,elo,engine,move_selection:engine==='maia'?selection:undefined})
       keepGame(next,true); setTab('play'); setCursor(0)
       if (firstMove) keepGame(await api<Game>(`/games/${next.id}/moves`,{move:firstMove,version:next.version,revision:next.revision,actor:'human',elapsed_seconds:moveTime.elapsed(next)}),true)
-      await refresh(); if(engine==='maia')maia.load().catch(fail)
+      refreshLater(); if(engine==='maia')maia.load().catch(fail)
     }
     catch (e) {fail(e)} finally {setBusy(false)}
   }
@@ -377,7 +379,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
     setBusy(true); setError(''); setNotice('')
     try {
       const next = await api<Game>('/games',{color,elo:gameElo,fen,title:title.slice(0,160),move_selection:selection})
-      keepGame(next,true); resetBoardFlip(); setPlayPosition(null); setTab('play'); setCursor(0); await refresh(); maia.load().catch(fail)
+      keepGame(next,true); resetBoardFlip(); setPlayPosition(null); setTab('play'); setCursor(0); refreshLater(); maia.load().catch(fail)
     } catch (e) {fail(e)} finally {setBusy(false)}
   }
   /** After a correct puzzle move, a new game against Maia from the position on the board, Maia to move. */
@@ -396,7 +398,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
     setBusy(true); setError(''); setNotice('')
     try {
       const next = await api<Game>('/games',{color:board.turn(),elo,fen:mistake.fen,opponent:'stockfish',moves:[mistake.move],title:`Confutazione di ${number}${side} ${mistake.san}`})
-      keepGame(next,true); setRefutationOrigin({gameId:next.id,kind,targetId,san:mistake.san}); resetBoardFlip(); setPlayPosition(null); setTab('play'); setCursor(0); await refresh()
+      keepGame(next,true); setRefutationOrigin({gameId:next.id,kind,targetId,san:mistake.san}); resetBoardFlip(); setPlayPosition(null); setTab('play'); setCursor(0); refreshLater()
     } catch (e) {fail(e)} finally {setBusy(false)}
   }
   async function submitMove(move: string) {
@@ -446,7 +448,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
     setBusy(true); setBotThinking(false); setError(''); setNotice('')
     try {
       const next = await api<Game>(`/games/${game.id}/${reset?'reset':'undo'}`, {version:game.version,revision:game.revision})
-      keepGame(next,true); setPlayPosition(null); setCursor(next.version); setNotice(reset?'Partita riportata alla posizione iniziale. Tocca a te.':'Ultima mossa annullata. Tocca a te.'); await refresh()
+      keepGame(next,true); setPlayPosition(null); setCursor(next.version); setNotice(reset?'Partita riportata alla posizione iniziale. Tocca a te.':'Ultima mossa annullata. Tocca a te.'); refreshLater()
     } catch (e) {
       fail(e)
       try { const latest = await api<Game>('/games/'+game.id); keepGame(latest); setCursor(latest.version) } catch (e) { fail(e) }
