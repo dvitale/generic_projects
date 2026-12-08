@@ -10,6 +10,6 @@ function pause(milliseconds:number,signal:AbortSignal):Promise<void> {
 
 /** A human-like pause before a reply computed on the server; waiting first means a cancelled turn commits nothing. */
 export async function paceServerReply<T>(reply:()=>Promise<T>,signal:AbortSignal) {
-  await pause(1200+(Math.random()+Math.random())*1000,signal)
+  await pause(600+(Math.random()+Math.random())*500,signal)
   return reply()
 }

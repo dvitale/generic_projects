@@ -49,7 +49,7 @@ e il pulsante per iniziare resta disattivato solo per lo Sperimentale.
    che il livello rientri nei rating del training (oggi 600–2596; il cursore si limita a 600–2500) e salva
    nella partita `engine`, `engine_version` e `move_selection`. Per Maia il modello lo registra il server
    (`MODEL_VERSION` in `backend/maia.py`: `maia3_simplified.onnx@official-browser-2026-09-23`).
-2. **Risposta.** Dopo la stessa pausa di presentazione usata per Maia (1,2–3,2 s, prima della richiesta:
+2. **Risposta.** Dopo la stessa pausa di presentazione usata per Maia (0,6–1,6 s, prima della richiesta:
    un turno annullato non registra nulla), il browser chiama `policy-move`. Se la partita è palesemente
    persa per il motore (vedi «Abbandonare una partita» nel README), il server registra una proposta di
    abbandono, che il giocatore accetta o rifiuta, senza interrogare il servizio. Altrimenti chiede la
