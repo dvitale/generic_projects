@@ -69,6 +69,7 @@ Maia3 è basato su Transformer/Chessformer. Il riferimento iniziale a una CNN ri
   Se la soluzione vince materiale, deve vincerne almeno 3 pedoni (`GAIN`: un pezzo, oppure la qualità e un pedone). Altrimenti il puzzle è chiaro solo come difesa, cioè quando la mossa sbagliata perde almeno 2 pedoni o subisce un matto.
 
   Un matto più lento non salva la mossa rifiutata: se c'è un matto in 1, il puzzle è trovarlo.
+  Nel tentativo, però, una mossa rifiutata che dà comunque matto non è presentata come confutata: la risposta porta `slowerMate` (le mosse del suo matto) e il pannello dice che c'è un matto più rapido, con la variante intera fino al matto nel riquadro «Idea già provata» (dal 9 dicembre 2026; prima il riquadro tagliava la linea a 4 semimosse e chiamava «confutazione» il matto in 4 di 34.h7 nel puzzle #78-34B).
 
   Per trovare la mossa rifiutata, Stockfish (150.000 nodi a mossa, `NODES`) confronta in una sola ricerca MultiPV la soluzione con le 4 alternative più forti (`CANDIDATES = 5` in tutto). Se le accetta tutte (criterio di `mistakes.accepted`), la mossa sbagliata da confrontare è quella della partita. Se nemmeno quella perde in modo concreto, il puzzle non nasce.
 

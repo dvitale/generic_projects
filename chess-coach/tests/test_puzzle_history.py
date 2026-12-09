@@ -106,3 +106,19 @@ def test_a_borderline_loss_is_judged_again_in_one_search(monkeypatch):
     assert asked == [[chess.Move.from_uci('e2e4'), move]]
     # Far from the threshold the first verdict stands, without another search.
     assert not main.mistakes.judge(board, move, best, line('d2d4', -500)) and len(asked) == 1
+
+
+def test_a_rejected_move_that_still_mates_says_a_quicker_mate_exists(client):
+    # Puzzle 78-34B: 34.h7 mates in 4, yet 34.Qg7# mates at once; it was shown as "refuted", the line cut before the mate.
+    fen = '1rq2k2/p4p2/4R2P/8/6Q1/8/PPP2PP1/3R2K1 w - - 0 34'
+    with main.database() as con:
+        con.execute('INSERT INTO games(id,initial_fen,moves,player_color,elo,title,created_at,analysis,analysis_version,source) VALUES(?,?,?,?,?,?,?,?,?,?)', ('slow',fen,'[]','w',1500,'Test',main.now(),None,None,'pgn'))
+        con.execute('INSERT INTO exercises(id,game_id,ply,initial_fen,history,theme,best_move,loss,due_at) VALUES(?,?,?,?,?,?,?,?,?)',
+                    ('slow','slow',0,fen,'[]','Riconoscere il matto','g4g7',1000,main.now()))
+    s = client.post('/api/exercises/slow/sessions').json()['id']
+    slow = client.post('/api/exercises/slow/attempts', json={'session_id': s, 'move': 'h6h7', 'version': 0}).json()
+    assert not slow['success'] and slow['slowerMate'] == 4
+    assert 'matto (in 4)' in slow['message'] and slow['actual']['san'][-1].endswith('#')
+    # A move that does not mate keeps the usual verdict.
+    other = client.post('/api/exercises/slow/attempts', json={'session_id': s, 'move': 'd1d2', 'version': 1}).json()
+    assert not other['success'] and other['slowerMate'] is None and 'alternativa migliore' in other['message']

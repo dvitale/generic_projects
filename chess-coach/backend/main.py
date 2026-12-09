@@ -1561,12 +1561,14 @@ def attempt(exercise_id: str, body: AttemptInput):
         classify_later(exercise_id)
     if repeated:
         judge_later(exercise_id)
-    return {"success": success, "assisted": assisted, "loss": loss, "best": best if success else None, "actual": actual,
+    # A rejected move that mates all the same only misses a quicker mate: never shown as refuted (puzzle 78-34B).
+    slower = actual['mate'] if not success and actual['mate'] is not None and actual['mate'] > 0 else None
+    return {"success": success, "slowerMate": slower, "assisted": assisted, "loss": loss, "best": best if success else None, "actual": actual,
             "insight": insights.public(insights.compare(board.fen(), body.move, best, actual)),
             "dueAt": due, "version": body.version + 1, "closed": success,
             "alternative": best['san'][0] if alternative and best['san'] else None,
             "firstTry": first, "scheduled": scheduled, "repeated": repeated and {**repeated, "san": board.san(move)},
-            "message": "Mossa valida: entro tre mosse non perde nulla, anche se Stockfish preferisce un'altra mossa." if alternative else "Mossa valida: mantiene la qualità della posizione." if success else "C'è un'alternativa migliore. Puoi riprovare: il primo tentativo è già registrato."}
+            "message": "Mossa valida: entro tre mosse non perde nulla, anche se Stockfish preferisce un'altra mossa." if alternative else "Mossa valida: mantiene la qualità della posizione." if success else f"Anche questa mossa dà matto (in {slower}), ma ce n'è uno più rapido: cercalo. Il primo tentativo è già registrato." if slower else "C'è un'alternativa migliore. Puoi riprovare: il primo tentativo è già registrato."}
 
 
 @app.get("/api/exercises/{exercise_id}/stubborn")
