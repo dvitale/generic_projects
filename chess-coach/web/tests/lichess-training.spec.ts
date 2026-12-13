@@ -46,7 +46,6 @@ test('puzzle and drill expose their displayed positions even without a normal ga
   await page.getByRole('button',{name:/^Puzzle/}).click()
   await checkLink(page,fen)
   await page.getByRole('button',{name:'Mostra soluzione',exact:true}).click()
-  await page.getByRole('button',{name:'Salta: mostra subito'}).click()
   const b=new Chess(fen);b.move('Qg7#')
   await expect(page.locator('[data-square="g7"] img')).toBeVisible()
   await checkLink(page,b.fen())

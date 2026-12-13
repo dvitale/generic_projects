@@ -105,6 +105,8 @@ def test_reveal_and_review_schedule(client):
     s = client.post('/api/exercises/ex/sessions').json()
     result = client.post('/api/exercises/ex/reveal',json={'session_id':s['id']}).json()
     assert result['closed'] and result['assisted'] and result['best']['pv']
+    # Why the move works comes with it: the Puzzle shows it under the solution, with no questionnaire first.
+    assert result['solution']['move'] == 'g6g7' and result['solution']['kind'] == 'forcing'
     assert client.post('/api/exercises/ex/reveal',json={'session_id':s['id']}).status_code == 409
     with main.database() as con:
         con.execute("UPDATE exercises SET due_at='2000-01-01' WHERE id='ex'")

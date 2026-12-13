@@ -11,7 +11,7 @@ import DecisionQuality from './DecisionQuality'
 import LearningProgress from './LearningProgress'
 import PerformanceProgress from './PerformanceProgress'
 import PositionJudgment from './PositionJudgment'
-import FailureDiagnosis from './FailureDiagnosis'
+import {SolutionNote} from './FailureDiagnosis'
 import FindAlternative from './FindAlternative'
 import StuckButton from './StuckButton'
 import AlternativeProgress from './AlternativeProgress'
@@ -30,7 +30,6 @@ import {usePuzzleComparison} from './usePuzzleComparison'
 import MistakeHistory from './MistakeHistory'
 import StubbornPuzzle from './StubbornPuzzle'
 import PuzzleCode from './PuzzleCode'
-import PuzzleCandidates,{usePuzzleCandidates} from './PuzzleCandidates'
 import NoteForm from './study/NoteForm'
 import CandidatesProgress from './CandidatesProgress'
 import {useTrainingMove} from './useTrainingMove'
@@ -130,8 +129,6 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   const [session, setSession] = useState<PuzzleSession | null>(null)
   const [hints, setHints] = useState<PuzzleHint[]>([]), [hintsDone, setHintsDone] = useState(false), [autoHint, setAutoHint] = useState(false)
   // Puzzle session whose solution request opened the self-diagnosis.
-  const [diagnosing, setDiagnosing] = useState<string|null>(null)
-  const candidates=usePuzzleCandidates(exercise,session,attempt,hints.length)
   const [noting,setNoting]=useState<string|null>(null)
   const puzzleMotion=useTrainingMove((exercise?.id??'')+':'+(session?.id??''))
   const puzzleMove=puzzleMotion.move
@@ -267,7 +264,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   // No game in Play: playing White, the first move on the starting board starts one with the panel's settings.
   const freshStart = tab === 'play' && !game && color !== 'b' && !botThinking && !(engine==='experimental'&&!opponents.status?.available)
   const legal = tab === 'train' ? exercise?.legalMoves || [] : freshStart ? openingMoves : game?.legalMoves || []
-  const canMove = !busy && !jobId && (freshStart || (tab === 'train' ? !!exercise && !!session && (!attempt?.closed || practicing && !practice?.result?.success) && diagnosing !== session.id : tab === 'play' && !browsingHistory && !!game && !game.result && (game.source === 'maia' || game.source === 'stockfish') && game.turn === game.playerColor && !botThinking))
+  const canMove = !busy && !jobId && (freshStart || (tab === 'train' ? !!exercise && !!session && (!attempt?.closed || practicing && !practice?.result?.success) : tab === 'play' && !browsingHistory && !!game && !game.result && (game.source === 'maia' || game.source === 'stockfish') && game.turn === game.playerColor && !botThinking))
   const decision = game?.analysis?.decisions.find(d=>d.ply === cursor)
   const visiblePrediction = predictionKey===boardFen+':'+reviewElo?prediction:null
   const reviewMove=tab==='review'&&game?nextMove(game,cursor):null
@@ -282,7 +279,6 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   const analysisArrows:AnalysisArrow[]=[]
   const puzzleSolution=attempt?.success?attempt.actual?.pv[0]:undefined
   if(tab==='play'&&game?.fen===boardFen)analysisArrows.push(...moveHint.arrows)
-  if(tab==='train'&&!puzzleComparing)for(const move of candidates.arrows)analysisArrows.push({move,source:'candidate',rank:1})
   if(tab==='train'&&puzzleComparing){
     if(puzzleComparison.data?.played)analysisArrows.push({move:puzzleComparison.data.played,source:'played',rank:1})
     if(puzzleSolution)analysisArrows.push({move:puzzleSolution,source:'solution',rank:1})
@@ -417,7 +413,6 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
       return
     }
     // While the player notes candidate moves, a move on the board is a candidate, not a try.
-    if(tab==='train'&&exercise&&session&&candidates.collecting){candidates.add(move);return}
     if(tab==='train'&&exercise&&session){
       const ticket=puzzleMotion.start(move)
       if(ticket===null)return
@@ -650,7 +645,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
             <section className="panel"><span className="eyebrow">MAIA</span><h3>Mosse più probabili a questo livello</h3>{visiblePrediction?.moves.slice(0,3).map(m=><div className="policy" key={m.uci}><strong>{m.san}</strong><div><span style={{width:`${m.probability*100}%`}}/></div><span>{Math.round(m.probability*100)}%</span></div>)}{!visiblePrediction&&<p className="muted">{game?'Caricamento delle previsioni…':'Nessuna posizione selezionata.'}</p>}<small className="footnote">Probabilità del modello, non giudizi sulla qualità delle mosse.</small></section>
             </div>
           </>}
-          {tab==='train'&&<section className="panel puzzle-panel"><span className="eyebrow">DALLE TUE PARTITE{exercise?.code&&<> · <span className="puzzle-code" title="Codice del puzzle: partita, mossa e colore che muove">PUZZLE #{exercise.code}</span></>}</span><h2>{exercise?exercise.theme:'Il tuo primo esercizio'}</h2>{!!exercise?.repeats&&<p className="puzzle-repeat" title="Stessa posizione, ritrovata in un'altra partita con lo stesso errore: il puzzle torna in scadenza invece di essere duplicato">↻ Errore ripetuto in {exercise.repeats+1} partite</p>}{!exercise?<p className="empty-text">Gli esercizi nasceranno dalla revisione delle tue partite. Gioca o importa un PGN, poi avvia l'analisi.</p>:<><p className="muted">{attempt?.closed?'Confronta la posizione sulla scacchiera con la variante di riferimento.':'Muovi sulla scacchiera. Sono accettate anche alternative che mantengono la qualità della posizione.'}</p>{!attempt?.closed&&session&&<div className="row"><button disabled={busy||hintsDone} title={hintsDone?'Hai visto tutti gli indizi: prova una mossa o chiedi la soluzione':undefined} onClick={()=>puzzleHelp()}><span aria-hidden="true">💡</span> {hints.length?'Un altro indizio':'Chiedi un indizio'}</button><button disabled={busy||diagnosing===session.id} onClick={()=>setDiagnosing(session.id)}>Mostra soluzione</button></div>}{autoHint&&!attempt?.closed&&<p className="puzzle-auto-hint" role="note">Secondo tentativo sbagliato: invece di provare a caso, parti dall’indizio qui sotto. Ti dice che cosa cercare.</p>}{!!hints.length&&<ol className="puzzle-hints" aria-label="Indizi">{hints.map(h=><li key={h.level} className="hint"><strong>{h.title}</strong> {h.themes?h.themes.map(themeLabel).join(', '):h.text}{h.line&&h.fen&&<> <ShowLine fen={h.fen} line={h.line} title={h.title}/></>}</li>)}</ol>}<PuzzleCandidates {...candidates.panel}/>{session&&diagnosing===session.id&&<FailureDiagnosis kind="puzzle" targetId={exercise.id} sessionId={session.id} onReveal={()=>void puzzleHelp(true)} onCancel={()=>setDiagnosing(null)}/>}{attempt?.closed&&<div className="puzzle-solution"><h3>Variante di riferimento</h3><p className="variation">{attempt.best?.san.join(' ')}{!!attempt.best?.pv.length&&<> <ShowLine fen={exercise.fen} line={attempt.best.pv} title="Variante di riferimento"/></>}</p><small>{attempt.assisted?'Esercizio con aiuto.':'Esercizio senza aiuti.'} Ripasso: {new Date(attempt.dueAt).toLocaleDateString('it-IT')}.</small>
+          {tab==='train'&&<section className="panel puzzle-panel"><span className="eyebrow">DALLE TUE PARTITE{exercise?.code&&<> · <span className="puzzle-code" title="Codice del puzzle: partita, mossa e colore che muove">PUZZLE #{exercise.code}</span></>}</span><h2>{exercise?exercise.theme:'Il tuo primo esercizio'}</h2>{!!exercise?.repeats&&<p className="puzzle-repeat" title="Stessa posizione, ritrovata in un'altra partita con lo stesso errore: il puzzle torna in scadenza invece di essere duplicato">↻ Errore ripetuto in {exercise.repeats+1} partite</p>}{!exercise?<p className="empty-text">Gli esercizi nasceranno dalla revisione delle tue partite. Gioca o importa un PGN, poi avvia l'analisi.</p>:<><p className="muted">{attempt?.closed?'Confronta la posizione sulla scacchiera con la variante di riferimento.':'Muovi sulla scacchiera. Sono accettate anche alternative che mantengono la qualità della posizione.'}</p>{!attempt?.closed&&session&&<div className="row"><button disabled={busy||hintsDone} title={hintsDone?'Hai visto tutti gli indizi: prova una mossa o chiedi la soluzione':undefined} onClick={()=>puzzleHelp()}><span aria-hidden="true">💡</span> {hints.length?'Un altro indizio':'Chiedi un indizio'}</button><button disabled={busy} onClick={()=>void puzzleHelp(true)}>Mostra soluzione</button></div>}{autoHint&&!attempt?.closed&&<p className="puzzle-auto-hint" role="note">Secondo tentativo sbagliato: invece di provare a caso, parti dall’indizio qui sotto. Ti dice che cosa cercare.</p>}{!!hints.length&&<ol className="puzzle-hints" aria-label="Indizi">{hints.map(h=><li key={h.level} className="hint"><strong>{h.title}</strong> {h.themes?h.themes.map(themeLabel).join(', '):h.text}{h.line&&h.fen&&<> <ShowLine fen={h.fen} line={h.line} title={h.title}/></>}</li>)}</ol>}{attempt?.closed&&<div className="puzzle-solution"><h3>Variante di riferimento</h3><p className="variation">{attempt.best?.san.join(' ')}{!!attempt.best?.pv.length&&<> <ShowLine fen={exercise.fen} line={attempt.best.pv} title="Variante di riferimento"/></>}</p>{attempt.solution&&<SolutionNote solution={attempt.solution} color={exercise.turn}/>}<small>{attempt.assisted?'Esercizio con aiuto.':'Esercizio senza aiuti.'} Ripasso: {new Date(attempt.dueAt).toLocaleDateString('it-IT')}.</small>
             {noting===exercise.id+(session?.id??'')?<NoteForm initial={{example:exercise.code?`Puzzle #${exercise.code}: `:'',fen:exercise.fen,exerciseId:exercise.id}} onSaved={()=>{setNoting(null);setNotice('Nota salvata nel Taccuino (Studio → Taccuino).')}} onCancel={()=>setNoting(null)}/>
               :<button className="quiet" onClick={()=>setNoting(exercise.id+(session?.id??''))}>✎ Annota nel taccuino</button>}</div>}</>}</section>}
           {tab==='train'&&exercise&&<StubbornPuzzle exerciseId={exercise.id} sessionId={session?.id} version={session?.version??0} closed={!!attempt?.closed}/>}

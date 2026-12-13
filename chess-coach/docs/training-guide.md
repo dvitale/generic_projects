@@ -28,13 +28,9 @@ In [**Progressi**](http://localhost:8033/?section=progress), confronta partite c
 
 Le posizioni derivano dalle tue partite analizzate e possono essere favorevoli, equilibrate o sfavorevoli. Non sono selezionate soltanto fra i tuoi blunder. Una posizione ricordata non prova un miglioramento del giudizio in una partita nuova. Queste verifiche non incrementano i successi dei puzzle né il calendario dei ripassi.
 
-### Prima di muovere: le candidate
-
-Nei Puzzle, prima del primo tentativo, segna sulla scacchiera da una a tre mosse candidate e per ognuna che cosa deve fare (attacca, difende, cambia, migliora); poi gioca la tua scelta. Non indovinare: per ogni candidata cerca la risposta più forte dell'avversario. A puzzle chiuso, **Le tue candidate** ti dice se la mossa giusta era fra le candidate e l'hai scelta, se c'era ma hai giocato un'altra mossa (è mancato il confronto) o se mancava, e in quel caso quale tipo di mossa hai lasciato fuori. In **Progressi → Mosse candidate** guarda quale dei tre casi si ripete. Se un giorno hai fretta, togli la spunta da **Chiedimi le candidate prima di ogni puzzle**.
-
 ### Quando non trovi la soluzione
 
-In Puzzle, Problemi e Blunder prevention, **Mostra soluzione** apre prima tre domande: come valuti la posizione, quale minaccia temi (la muovi sulla scacchiera) e quale mossa avevi scartato. Rispondi con sincerità, prima di vedere la soluzione: Stockfish ti dirà se la mossa buona non era fra le tue candidate, se l'avevi vista e scartata, se eri troppo pessimista o se temevi una minaccia inesistente. In **Progressi → Diagnosi degli errori** guarda quale categoria si ripete e segui l'indicazione accanto. Se hai fretta, **Salta: mostra subito**.
+Nei Puzzle **Mostra soluzione** mostra subito la soluzione e, sotto, **Perché funziona**: che tipo di mossa era e come cercarla la prossima volta. In Problemi e Blunder prevention il pulsante apre prima tre domande: come valuti la posizione, quale minaccia temi (la muovi sulla scacchiera) e quale mossa avevi scartato. Rispondi con sincerità, prima di vedere la soluzione: Stockfish ti dirà se la mossa buona non era fra le tue candidate, se l'avevi vista e scartata, se eri troppo pessimista o se temevi una minaccia inesistente. In **Progressi → Diagnosi degli errori** guarda quale categoria si ripete e segui l'indicazione accanto. Se hai fretta, **Salta: mostra subito**.
 
 ## 1. Da Maia Chess a SparringMate
 

@@ -75,7 +75,6 @@ test('Puzzle feedback distinguishes retry, success and reveal and advances witho
   expect(sessions[0]).not.toBe(sessions[1])
   await expect(page.locator('[data-square="g6"] img')).toBeVisible()
   await page.getByRole('button',{name:'Mostra soluzione',exact:true}).click()
-  await page.getByRole('button',{name:'Salta: mostra subito'}).click()
   await expect(feedback).toContainText('Soluzione mostrata')
   await expect(feedback).not.toContainText('Mossa corretta!')
   await expect(feedback).toContainText('Non ci sono altri puzzle')
@@ -152,7 +151,7 @@ test('Play from here starts a Maia game from the puzzle position once it is solv
   await expect(page.getByText('Tocca a te · trascina un pezzo o usa due clic')).toBeVisible()
 })
 
-test('the diagnosis before the solution counts the failed attempts as candidates',async({page,request})=>{
+test('the solution comes at once, without questions, with why it works',async({page,request})=>{
   const game=await(await request.post('/api/games',{data:{elo:600,fen:'7k/8/5KQ1/8/8/8/3P4/8 w - - 0 1'}})).json()
   await request.post(`/api/games/${game.id}/moves`,{data:{move:'g6g8',version:0,revision:0,actor:'human'}})
   const job=await(await request.post(`/api/games/${game.id}/analysis`,{data:{}})).json()
@@ -164,55 +163,31 @@ test('the diagnosis before the solution counts the failed attempts as candidates
   await page.goto('/')
   await page.getByRole('button',{name:/^Puzzle/}).click()
   const feedback=page.getByRole('region',{name:'Esito del puzzle'})
-  // The session must be open before the board accepts a move.
   await expect(feedback).toContainText('Trova una buona mossa')
+  // No candidate moves to note before the first try: the move is played.
+  await expect(page.getByText('Prima di muovere: le tue candidate')).toHaveCount(0)
   await page.locator('[data-square="g6"]').click();await page.locator('[data-square="g8"]').click()
   await expect(feedback).toContainText('La scacchiera è tornata alla posizione iniziale',{timeout:30000})
   await page.getByRole('button',{name:'Mostra soluzione',exact:true}).click()
-  const diagnosis=page.getByRole('region',{name:'Diagnosi dell’errore'})
-  await expect(diagnosis.getByText('Quale altra mossa avevi considerato e scartato?')).toBeVisible()
-  await expect(diagnosis).toContainText('Le mosse che hai provato contano già fra le tue candidate: Qg8+.')
-  await diagnosis.getByLabel('Come valuti la posizione?').selectOption('much_better')
-  await diagnosis.getByRole('button',{name:'Non vedo minacce'}).click()
-  await diagnosis.getByRole('button',{name:'Confronta e mostra la soluzione'}).click()
-  await expect(diagnosis).toContainText('Hai provato Qg8+, che non risolve: la mossa buona non era fra le tue candidate.',{timeout:30000})
-  // Mate in one: the score comes from the king, not from the material.
-  await expect(diagnosis.getByLabel('Da dove vengono i punti')).toContainText('Matto a tuo favore in 1')
-  // A prophylactic solution, as in puzzle 16-25B (25. c5 against ...f5), says which line it closes.
-  await page.route('**/api/diagnoses',async route=>{
-    const saved=await(await route.fetch()).json()
-    const ev={cp:300,mate:null,pv:[],san:[],perspective:'w'}
-    saved.evidence.solution={move:'c4c5',san:'c5',line:[],kind:'prophylaxis',stopped:{san:'f5',before:ev,after:{...ev,cp:630}},
-      blocked:{piece:'B',square:'a7',lost:['d4','e3','f2'],near:['f2'],king:true}}
-    await route.fulfill({json:saved})
-  })
-  await page.reload()
-  await page.getByRole('button',{name:/^Puzzle/}).click()
-  await page.getByRole('button',{name:'Mostra soluzione',exact:true}).click()
-  const again=page.getByRole('region',{name:'Diagnosi dell’errore'})
-  await again.getByLabel('Come valuti la posizione?').selectOption('much_better')
-  await again.getByRole('button',{name:'Non vedo minacce'}).click()
-  await again.getByRole('button',{name:'Confronta e mostra la soluzione'}).click()
-  await expect(again.locator('.diagnosis-solution')).toContainText('Il perché sulla scacchiera: c5 chiude la linea dell’alfiere in a7, che non arriva più a d4, e3 e f2, accanto al tuo re.',{timeout:30000})
+  await expect(page.getByRole('region',{name:'Diagnosi dell’errore'})).toHaveCount(0)
+  const panel=page.locator('.puzzle-panel')
+  await expect(panel.getByRole('heading',{name:'Variante di riferimento'})).toBeVisible({timeout:30000})
+  await expect(panel.getByLabel('Perché funziona')).toContainText('Perché funziona: soluzione forzante')
   // A counterattack against a fork, as in puzzle 89-14B (Qf3 against ...d4 hitting Be3 and Nc3).
-  await page.unroute('**/api/diagnoses')
-  await page.route('**/api/diagnoses',async route=>{
-    const saved=await(await route.fetch()).json()
+  await page.route('**/api/exercises/*/reveal',async route=>{
+    const shown=await(await route.fetch()).json()
     const ev={cp:-600,mate:null,pv:[],san:[],perspective:'w'}
-    saved.evidence.solution={move:'d1f3',san:'Qf3',line:[],kind:'counterattack',reply:'Qxc6+',stopped:{san:'dxe3',before:ev,after:{...ev,cp:230}},
+    shown.solution={move:'d1f3',san:'Qf3',line:[],gain:null,kind:'counterattack',reply:'Qxc6+',stopped:{san:'dxe3',before:ev,after:{...ev,cp:230}},
       fork:{piece:'P',square:'d4',already:true,targets:[{piece:'N',square:'c3'},{piece:'B',square:'e3'}]}}
-    await route.fulfill({json:saved})
+    await route.fulfill({json:shown})
   })
   await page.reload()
   await page.getByRole('button',{name:/^Puzzle/}).click()
+  await expect(feedback).toContainText('Trova una buona mossa')
   await page.getByRole('button',{name:'Mostra soluzione',exact:true}).click()
-  const third=page.getByRole('region',{name:'Diagnosi dell’errore'})
-  await third.getByLabel('Come valuti la posizione?').selectOption('much_better')
-  await third.getByRole('button',{name:'Non vedo minacce'}).click()
-  await third.getByRole('button',{name:'Confronta e mostra la soluzione'}).click()
-  const solution=third.locator('.diagnosis-solution')
-  await expect(solution).toContainText('La soluzione: contrattacco',{timeout:30000})
-  await expect(solution).toContainText('Il pedone in d4 attaccava insieme il cavallo in c3 e l’alfiere in e3: una forchetta. Qf3 non difende: lascia all’avversario dxe3, ma se lo gioca segue Qxc6+.')
+  const why=panel.getByLabel('Perché funziona')
+  await expect(why).toContainText('Perché funziona: contrattacco',{timeout:30000})
+  await expect(why).toContainText('Il pedone in d4 attaccava insieme il cavallo in c3 e l’alfiere in e3: una forchetta. Qf3 non difende: lascia all’avversario dxe3, ma se lo gioca segue Qxc6+.')
 })
 
 test('a closed puzzle can be retried from the start without recording the moves',async({page,request})=>{

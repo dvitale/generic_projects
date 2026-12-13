@@ -11,7 +11,7 @@ type Move={uci:string;san:string}
 type Context={existing:Diagnosis|null;fen?:string;color?:Color;playerMoves?:Move[];tried?:Move[];threatFen?:string|null;threatMoves?:Move[]}
 type Answer={assessment:string;confidence:string;fearedLost:boolean;threat:string|null;candidate:string|null;candidateReason:string|null;obstacle?:string|null;note:string}
 type Fork={piece:string;square:string;already:boolean;targets:{piece:string;square:string}[]}
-type Solution={kind:'forcing'|'quiet_threat'|'counterattack'|'prophylaxis'|'improvement';reply?:string|null;fork?:Fork|null;san:string;line:string[];gain:{ply:number;san:string[]}|null;forcing?:string[];
+export type Solution={kind:'forcing'|'quiet_threat'|'counterattack'|'prophylaxis'|'improvement';reply?:string|null;fork?:Fork|null;san:string;line:string[];gain:{ply:number;san:string[]}|null;forcing?:string[];
   threat?:{san:string;evaluation:Evaluation};stopped?:{san:string;before:Evaluation;after:Evaluation};blocked?:{piece:string;square:string;lost:string[];near:string[];king:boolean}|null;facts?:{piece:string;reach:[number,number];openRooks:string[]|null;center:string[]|null}}
 type Evidence={best:Evaluation;engineBand:string;bandGap:number;tried?:string[];
   threat:{real:boolean;evaluation:Evaluation;san:string|null}|null;
@@ -65,8 +65,8 @@ function explain(d:Diagnosis,label:string,color:Color){
   }
 }
 
-function describeSolution(d:Diagnosis,s:Solution,color:Color){
-  const tried=d.evidence.tried??[],gain=s.gain?` Il guadagno concreto arriva alla semimossa ${s.gain.ply}: ${s.gain.san.join(' ')}.`:''
+function describeSolution(s:Solution,color:Color,tried:string[]=[],obstacle?:string|null,search?:string){
+  const gain=s.gain?` Il guadagno concreto arriva alla semimossa ${s.gain.ply}: ${s.gain.san.join(' ')}.`:''
   let text=''
   switch(s.kind){
     case 'forcing':text=`${s.san} è ${s.forcing?.includes('check')?'uno scacco':s.forcing?.includes('capture')?'una cattura':'una promozione'}: una mossa forzante.${gain}`;break
@@ -77,16 +77,22 @@ function describeSolution(d:Diagnosis,s:Solution,color:Color){
       text=`${s.san} sposta ${pieceNames[f.piece]??'un pezzo'} senza scacchi, catture o minacce immediate${more.length?`: ${more.join('; ')}`:''}.${gain||` Nella variante di Stockfish (${s.line.slice(0,6).join(' ')}) non c’è guadagno di materiale a breve: il vantaggio è nella posizione.`}`}
   }
   // The player's own account: candidates looked inconclusive, or there was no plan.
-  if((d.answer.obstacle==='inconclusive'||d.answer.obstacle==='no_plan')&&d.search==='missed_solution')
+  if((obstacle==='inconclusive'||obstacle==='no_plan')&&search==='missed_solution')
     text+=s.kind==='forcing'?` Le tue candidate ti sembravano inconcludenti${tried.length?` (${sanList(tried)})`:''}, ma la soluzione era proprio una mossa forzante che non avevi considerato.`
       :' Non hai trovato la mossa perché, probabilmente, cercavi scacchi, catture e minacce dirette: qui la soluzione è una mossa tranquilla, e va cercata con un’altra domanda.'
   // Every candidate failed: the solution was not on the list, so the list needs a question it lacked.
-  if(d.answer.obstacle==='exhausted'&&d.search==='missed_solution')
+  if(obstacle==='exhausted'&&search==='missed_solution')
     text+=` Avevi provato tutte le candidate che vedevi${tried.length?` (${sanList(tried)})`:''}: la soluzione non era nella tua lista. `+(s.kind==='forcing'?'Era una mossa forzante che non avevi considerato: rifai il giro di scacchi, catture e minacce, anche quelle che sembrano sacrifici.'
       :s.kind==='counterattack'?'Era un contrattacco: quando non puoi salvare tutto, cerca una minaccia più forte di quella dell’avversario.'
       :s.kind==='prophylaxis'?'Era una difesa: quando nessun attacco funziona, chiediti prima che cosa minaccia l’avversario.'
       :'Era una mossa tranquilla: quando nessuna mossa diretta funziona, cerca quella che migliora un pezzo o prepara una minaccia.')
   return text
+}
+
+// Why the solution works, shown with the solution itself when there is no questionnaire (Puzzle).
+export function SolutionNote({solution,color}:{solution:Solution;color:Color}){
+  return <div className={`diagnosis-solution solution-${solution.kind}`} aria-label="Perché funziona"><h3>Perché funziona: {solutionLabels[solution.kind].title.toLowerCase()}</h3>
+    <p>{describeSolution(solution,color)}</p><p className="muted">{solutionLabels[solution.kind].practice}</p></div>
 }
 
 function Result({diagnosis,color}:{diagnosis:Diagnosis;color:Color}){
@@ -97,7 +103,7 @@ function Result({diagnosis,color}:{diagnosis:Diagnosis;color:Color}){
     <h3>La tua diagnosi</h3>
     <ul className="diagnosis-list">{[diagnosis.search,...diagnosis.reading].map(label=><li key={label} className={`diagnosis-${label}`}>
       <strong>{diagnosisLabels[label].title}</strong><p>{explain(diagnosis,label,color)}</p><p className="muted">{practice(label)}</p></li>)}
-      {s&&<li className={`diagnosis-solution solution-${s.kind}`}><strong>La soluzione: {solutionLabels[s.kind].title.toLowerCase()}</strong><p>{describeSolution(diagnosis,s,color)}</p><p className="muted">{solutionLabels[s.kind].practice}</p></li>}</ul>
+      {s&&<li className={`diagnosis-solution solution-${s.kind}`}><strong>La soluzione: {solutionLabels[s.kind].title.toLowerCase()}</strong><p>{describeSolution(s,color,diagnosis.evidence.tried,diagnosis.answer.obstacle,diagnosis.search)}</p><p className="muted">{solutionLabels[s.kind].practice}</p></li>}</ul>
     <PointsBreakdown points={diagnosis.points}/>
     <p className="footnote">Confronto con Stockfish a budget limitato. La minaccia si misura dando la mossa all’avversario; le fasce sono convenzioni didattiche (equilibrio fra −1 e +1, forte vantaggio da ±3). La diagnosi è salvata e non cambia rating né ripassi. <ScoreNote/></p>
   </div>

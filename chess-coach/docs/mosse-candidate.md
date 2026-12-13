@@ -1,5 +1,7 @@
 # Mosse candidate prima del tentativo
 
+**Tolta dall'interfaccia il 13 dicembre 2026.** L'utente ha verificato che annotare le candidate non faceva vedere le mosse che non vedeva: il puzzle chiede direttamente la mossa. Sono stati rimossi `web/src/PuzzleCandidates.tsx`, la freccia arancione e `puzzle-candidates.spec.ts`. Restano il backend (`backend/candidates.py`, le API sotto) e **Progressi → Mosse candidate**, che riassume le letture già salvate. Il resto della scheda descrive la funzione com'era.
+
 Data: 22 novembre 2026. Descrive la richiesta delle mosse candidate nei **Puzzle**, la lettura che segue la fine del puzzle e il riepilogo in Progressi. Codice: `backend/candidates.py`, interfaccia `web/src/PuzzleCandidates.tsx` e `web/src/CandidatesProgress.tsx`.
 
 ## Perché
@@ -55,7 +57,4 @@ Se la prima mossa giocata non era fra le candidate, una nota lo segnala.
 
 ```bash
 .venv/bin/python -m pytest tests/test_candidates.py -q
-cd web && npm run build && npx playwright test tests/puzzle-candidates.spec.ts
 ```
-
-La suite Playwright parte con la richiesta spenta (`storageState` in `web/playwright.config.ts`), perché le altre prove muovono subito nei Puzzle; `puzzle-candidates.spec.ts` la riaccende.

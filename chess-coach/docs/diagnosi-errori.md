@@ -1,6 +1,8 @@
 # Diagnosi prima della soluzione
 
-Data: 18 ottobre 2026. Descrive la diagnosi che compare quando chiedi la soluzione in **Puzzle**, **Problemi** e **Blunder prevention**, come viene classificata e dove si leggono i risultati.
+Data: 18 ottobre 2026. Descrive la diagnosi che compare quando chiedi la soluzione in **Problemi** e **Blunder prevention**, come viene classificata e dove si leggono i risultati.
+
+**Puzzle, dal 13 dicembre 2026:** il questionario non c'è più. Le domande (valutazione, minaccia, candidata scartata, ostacolo) non aiutavano a vedere la mossa mancata. **Mostra soluzione** chiude subito il puzzle e, sotto la variante di riferimento, il riquadro **Perché funziona** dà il tipo di soluzione con la stessa spiegazione e lo stesso consiglio della diagnosi (`SolutionNote` in `web/src/FailureDiagnosis.tsx`; il server la manda nella risposta di `POST /api/exercises/{id}/reveal`, campo `solution`). Le diagnosi dei Puzzle già salvate restano in Progressi; l'API `/api/diagnoses` accetta ancora `kind: "puzzle"`.
 
 ## Perché
 
@@ -108,4 +110,4 @@ API locali:
 cd web && npm run build && npx playwright test tests/problems.spec.ts tests/puzzle-flow.spec.ts
 ```
 
-I test backend coprono il tipo di soluzione su quattro posizioni (Rd8# forzante, Qd4 che minaccia Qxg7#, la casa di fuga h3 contro …Ra1+, un arrocco in apertura), la candidata vista e scartata, il pessimismo, la minaccia concreta (…Ra6+ che infilza re e donna in Blunder prevention) e quella fantasma, la diagnosi unica per sessione, il rifiuto di sessioni chiuse e le mosse già provate nelle tre modalità. I test browser compilano la diagnosi in un Problema e controllano il riepilogo, e in un Puzzle verificano che il tentativo fallito compaia fra le candidate.
+I test backend coprono il tipo di soluzione su quattro posizioni (Rd8# forzante, Qd4 che minaccia Qxg7#, la casa di fuga h3 contro …Ra1+, un arrocco in apertura), la candidata vista e scartata, il pessimismo, la minaccia concreta (…Ra6+ che infilza re e donna in Blunder prevention) e quella fantasma, la diagnosi unica per sessione, il rifiuto di sessioni chiuse e le mosse già provate nelle tre modalità. I test browser compilano la diagnosi in un Problema e controllano il riepilogo; nei Puzzle verificano che **Mostra soluzione** non apra domande e che **Perché funziona** spieghi la soluzione (anche il contrattacco del #89-14B).

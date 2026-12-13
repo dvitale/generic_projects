@@ -1632,7 +1632,8 @@ def reveal(exercise_id: str, body: SessionInput):
         training_schedule.record(con,"puzzle",find_exercise(con,exercise_id),session,False,True,now())
         due = find_exercise(con,exercise_id)["due_at"]
         con.execute("UPDATE puzzle_sessions SET status='revealed',hints=hints+1 WHERE id=?", (body.session_id,))
-    return {"success": False, "assisted": True, "best": best, "actual": None, "loss": None, "dueAt": due,
+    # The classified solution comes with it: why the move works, without a questionnaire first.
+    return {"success": False, "assisted": True, "best": best, "actual": None, "loss": None, "dueAt": due, "solution": found,
             "version": session["guesses"], "closed": True, "message": "Soluzione mostrata. Riprova dopo una pausa per verificare cosa ricordi."}
 
 

@@ -39,7 +39,6 @@ test('a puzzle opened by its code explains why it keeps failing, briefly while o
   await page.keyboard.press('Escape')
   await expect(panel).toContainText('A puzzle chiuso qui trovi anche')
   await page.getByRole('button',{name:'Mostra soluzione',exact:true}).click()
-  await page.getByRole('button',{name:'Salta: mostra subito'}).click()
   await expect(panel).toContainText('Questo puzzle torna dopo 1, 3 e 7 giorni',{timeout:30000})
   // A wrong code says so.
   await page.getByLabel('Codice del puzzle').fill('#999-1B')
