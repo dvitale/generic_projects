@@ -55,6 +55,13 @@ Regola, sulla linea di confutazione già salvata in `training_mistakes.evidence.
   (…f6);
 - **più lento:** una mossa che porta ancora al matto, solo più tardi, va nel gruppo «vince ancora, ma più lentamente»,
   senza leggere come perdite le catture lungo la linea;
+- **vinta:** dal 13 dicembre 2026 una mossa che non dà matto ma resta a +6,00 o più (la franchigia) va nel gruppo «vince
+  ancora, ma lascia sfuggire il matto», con la linea come continuazione e non come confutazione, a meno che la prima
+  risposta prenda un pezzo gratis (Ng7+ Bxg7 resta «perde il cavallo in g7»). Puzzle #33-22B: Nxe7 e Nxh6 erano «confutate»
+  con linee finite a +10. Se il gruppo più grande è questo, la nota sotto il riquadro dice «Le mosse più provate vincono
+  comunque, ma qui c’è un matto» (con il gruppo precedente: «un matto più rapido») invece di «rendere innocua la
+  risposta più frequente». La prima risposta che prende un pezzo gratis è riconosciuta da `stubborn.gives_away`, la
+  stessa regola del pannello del tentativo;
 - **resto:** le altre mosse restano a sé, con la prima risposta. Una linea troppo corta che si ferma alla stessa leva
   di un gruppo con perdita nota (Df3 …f6) entra in quel gruppo.
 
@@ -104,8 +111,9 @@ pezzo. Prima di difenderti, chiediti se puoi creare una minaccia che tolga il te
 - Il raggruppamento usa le confutazioni già salvate: non costa ricerche Stockfish.
 - «Idea giusta, ordine sbagliato» e la minaccia della soluzione costano poche ricerche per puzzle (una per mossa
   sbagliata diversa, più una con la mossa passata). Si calcolano alla prima apertura del riquadro e si salvano
-  in una nuova tabella `stubborn_puzzles(exercise_id, mistakes_seen, version, data)`. Si ricalcolano quando arriva
-  una nuova mossa sbagliata diversa.
+  nella tabella `stubborn_puzzles(exercise_id, moves, version, data)`. Si ricalcolano quando arriva
+  una nuova mossa sbagliata diversa o quando cambia `stubborn.VERSION` (2 dal 13 dicembre 2026, con il gruppo
+  «vinta»: la minaccia della soluzione dipende dal primo gruppo).
 - Le classificazioni le decide Stockfish con le regole fisse qui sopra. Il tutor DeepSeek può riformulare il testo,
   ma non decide gruppi né motivi.
 - Le perdite si misurano con `review_loss` e `missed_mate`, mai con la differenza grezza dei centesimi.

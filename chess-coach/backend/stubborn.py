@@ -17,7 +17,7 @@ NODES = 80000
 SAME_IDEA_CP = 30
 # The solution threatens something when the side to move would gain at least this much with a free move.
 THREAT_CP = 150
-VERSION = 1
+VERSION = 2
 NAMES = {chess.PAWN: 'il pedone', chess.KNIGHT: 'il cavallo', chess.BISHOP: "l'alfiere", chess.ROOK: 'la torre',
          chess.QUEEN: 'la donna', chess.KING: 'il re'}
 VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9, chess.KING: 100}
@@ -83,6 +83,13 @@ def punishment(board, move, pv):
             'leverSan': '…' + first[0].san(first[1]) if first else None, 'plies': 4}
 
 
+def gives_away(board, move, pv):
+    """The opponent's first reply takes a piece for nothing (Qg8+ Kxg8, Ng7+ Bxg7): said even when the game stays won.
+    A recapture is not giving away (Nxe7 Bxe7 wins the exchange). pv: the line from the position after the move."""
+    p = punishment(board, move, pv)
+    return p['kind'] == 'piece' and p['plies'] == 1
+
+
 def _attacks_after(board, move):
     after = board.copy(stack=False)
     after.push(move)
@@ -130,9 +137,10 @@ def san_line(board, ucis):
     return out
 
 
-def groups(board, wrong, winning=()):
+def groups(board, wrong, winning=(), won=()):
     """wrong: {move uci: refutation pv (uci, from the position after the move)}; winning: the moves that still lead to
-    a mate of the player's, only slower. Groups of moves with the same punishment, largest first, each with its moves,
+    a mate of the player's, only slower; won: the moves that stay decisively won without mating, rejected only for the
+    mate they miss (puzzle 33-22B: Nxe7 at +10 against Nxd6#), unless the first reply takes a piece for nothing. Groups of moves with the same punishment, largest first, each with its moves,
     the lever and a line to replay from the puzzle position."""
     found = {}
     for uci, pv in refutations(wrong).items():
@@ -141,6 +149,9 @@ def groups(board, wrong, winning=()):
             continue
         # A slower win is not punished by what the line captures on the way.
         p = {'key': 'slow', 'kind': 'slow', 'lever': None, 'leverSan': None, 'plies': len(pv)} if uci in winning else punishment(board, move, pv)
+        # Nor is a move that stays won without giving a piece away: its line is a continuation, not a refutation.
+        if uci in won and not gives_away(board, move, pv):
+            p = {'key': 'won', 'kind': 'won', 'lever': None, 'leverSan': None, 'plies': min(len(pv), 5)}
         g = found.setdefault(p['key'], {**p, 'moves': [], 'levers': {}, 'line': [uci] + pv[:p['plies']]})
         g['moves'].append(board.san(move))
         lever = p['leverSan']
@@ -163,6 +174,8 @@ def groups(board, wrong, winning=()):
             what = f"permette il matto in {chess.square_name(g['square'])}" if len(g['moves']) == 1 else f"permettono il matto in {chess.square_name(g['square'])}"
         elif g['kind'] == 'slow':
             what = f"{'vince' if len(g['moves']) == 1 else 'vincono'} ancora, ma più lentamente: c'era un matto più rapido"
+        elif g['kind'] == 'won':
+            what = f"{'vince' if len(g['moves']) == 1 else 'vincono'} ancora, ma {'lascia' if len(g['moves']) == 1 else 'lasciano'} sfuggire il matto"
         elif g['kind'] == 'piece':
             lost = f"{NAMES[g['piece']]} in {chess.square_name(g['square'])}"
             what = f"{'perde' if len(g['moves']) == 1 else 'perdono'} {lost}"

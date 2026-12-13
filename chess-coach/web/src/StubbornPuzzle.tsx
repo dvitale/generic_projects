@@ -25,6 +25,6 @@ export default function StubbornPuzzle({exerciseId,sessionId,version,closed}:{ex
       {data.order?.map(o=><p key={o.move} className="stubborn-reading"><b>Idea giusta, ordine sbagliato.</b> {o.text} {o.late&&<ShowLine fen={fen} line={o.late} title={`${o.move} dopo la mossa giusta`}/>}</p>)}
       {data.threat&&<p className="stubborn-reading"><b>La soluzione minaccia.</b> {data.threat.text} {data.threat.line&&data.threat.line.length>1&&<ShowLine fen={fen} line={data.threat.line} title="La minaccia della soluzione"/>}</p>}
       <small className="footnote">Questo puzzle torna dopo 1, 3 e 7 giorni.</small>
-    </>:<small className="footnote">Cerca una mossa che renda innocua la risposta più frequente. A puzzle chiuso qui trovi anche perché la soluzione funziona.</small>}
+    </>:<small className="footnote">{data.groups[0].kind==='slow'?'Le mosse più provate vincono comunque, ma qui c’è un matto più rapido. Cercalo fra scacchi e catture.':data.groups[0].kind==='won'?'Le mosse più provate vincono comunque, ma qui c’è un matto. Cercalo fra scacchi e catture.':'Cerca una mossa che renda innocua la risposta più frequente.'} A puzzle chiuso qui trovi anche perché la soluzione funziona.</small>}
   </section>
 }

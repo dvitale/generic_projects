@@ -21,7 +21,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, FiniteFloat
 
-from .engine import ERROR_CP, ROOT, SHORT_MATE, critical, evaluator, flagged, load_analysis, missed_mate, rescore, severity
+from .engine import ERROR_CP, OUTCOME_CAP_CP, ROOT, SHORT_MATE, critical, evaluator, flagged, load_analysis, missed_mate, rescore, severity
 from .drills import CATALOG, materialize, decisions_played
 from . import tutor, final_review
 from . import prevention
@@ -1563,12 +1563,16 @@ def attempt(exercise_id: str, body: AttemptInput):
         judge_later(exercise_id)
     # A rejected move that mates all the same only misses a quicker mate: never shown as refuted (puzzle 78-34B).
     slower = actual['mate'] if not success and actual['mate'] is not None and actual['mate'] > 0 else None
-    return {"success": success, "slowerMate": slower, "assisted": assisted, "loss": loss, "best": best if success else None, "actual": actual,
+    # A rejected move that stays won (beyond the outcome cap) only misses a mate: never shown as refuted (puzzle 33-22B).
+    still_won = (not success and actual['mate'] is None and actual['cp'] >= OUTCOME_CAP_CP and (best['mate'] or 0) > 0
+                 and not stubborn.gives_away(board, move, stubborn.refutations({body.move: actual['pv']})[body.move]))
+    missed = best['mate'] if still_won else None
+    return {"success": success, "slowerMate": slower, "missedMate": missed, "assisted": assisted, "loss": loss, "best": best if success else None, "actual": actual,
             "insight": insights.public(insights.compare(board.fen(), body.move, best, actual)),
             "dueAt": due, "version": body.version + 1, "closed": success,
             "alternative": best['san'][0] if alternative and best['san'] else None,
             "firstTry": first, "scheduled": scheduled, "repeated": repeated and {**repeated, "san": board.san(move)},
-            "message": "Mossa valida: entro tre mosse non perde nulla, anche se Stockfish preferisce un'altra mossa." if alternative else "Mossa valida: mantiene la qualità della posizione." if success else f"Anche questa mossa dà matto (in {slower}), ma ce n'è uno più rapido: cercalo. Il primo tentativo è già registrato." if slower else "C'è un'alternativa migliore. Puoi riprovare: il primo tentativo è già registrato."}
+            "message": "Mossa valida: entro tre mosse non perde nulla, anche se Stockfish preferisce un'altra mossa." if alternative else "Mossa valida: mantiene la qualità della posizione." if success else f"Anche questa mossa dà matto (in {slower}), ma ce n'è uno più rapido: cercalo. Il primo tentativo è già registrato." if slower else f"Anche questa mossa vince, ma c'è un matto in {missed}: cercalo. Il primo tentativo è già registrato." if missed else "C'è un'alternativa migliore. Puoi riprovare: il primo tentativo è già registrato."}
 
 
 @app.get("/api/exercises/{exercise_id}/stubborn")
@@ -1583,7 +1587,7 @@ def stubborn_view(exercise_id: str, session_id: str | None = None):
         session = con.execute("SELECT status,guesses FROM puzzle_sessions WHERE id=? AND exercise_id=?", (session_id, exercise_id)).fetchone() if session_id else None
         if session is None or (session["status"] == "active" and not session["guesses"]):
             return {"active": True, "waiting": True}
-        stored, winning = {}, set()
+        stored, winning, won = {}, set(), set()
         for r in con.execute('''SELECT m.evidence FROM training_mistakes m JOIN exercises e ON e.id=m.target_id WHERE m.kind='puzzle'
                 AND e.position_key=(SELECT position_key FROM exercises WHERE id=?) ORDER BY m.id''', (exercise_id,)):
             evidence = json.loads(r["evidence"])
@@ -1598,7 +1602,9 @@ def stubborn_view(exercise_id: str, session_id: str | None = None):
             lines[move] = actual["pv"]
             if (actual.get("mate") or 0) > 0:
                 winning.add(move)
-    groups = stubborn.groups(board, lines, winning)
+            elif actual.get("mate") is None and actual["cp"] >= OUTCOME_CAP_CP:
+                won.add(move)
+    groups = stubborn.groups(board, lines, winning, won)
     out = {"active": True, "closed": session["status"] != "active", "fen": board.fen(), "wrong": len(lines),
            "summary": stubborn.summary(groups, len(lines)), "groups": groups}
     if out["closed"]:

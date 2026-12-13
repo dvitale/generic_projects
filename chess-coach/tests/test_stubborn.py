@@ -38,6 +38,19 @@ def test_a_slower_mate_is_not_read_as_a_loss():
     assert slow['kind'] == 'slow' and slow['what'].startswith('vince ancora, ma più lentamente')
 
 
+def test_a_move_that_stays_won_is_not_read_as_refuted():
+    # Puzzle 33-22B: Nxe7 and Nxh6 stay at +9/+10 against Nxd6#; they were "refuted" with a line ending at +10,
+    # even one where Stockfish later gives the rook back (Rxa6 ... Qxa6), still at +9.
+    b = chess.Board('B2qkb2/3brp2/p2p3p/2p1pNp1/4P3/3P2BP/1PPQ1PP1/R4RK1 w - - 1 22')
+    lines = {'f5e7': ['f8e7', 'a8d5', 'h6h5', 'a1a6', 'd8c8', 'd3d4', 'c8a6', 'd4c5', 'h5h4'], 'f5h6': ['f8h6', 'a1a6', 'e7e6'],
+             'f5g7': ['f8g7', 'a1a6', 'e8f8']}
+    won, knight = stubborn.groups(b, lines, won=set(lines))
+    assert won['kind'] == 'won' and won['what'] == 'vincono ancora, ma lasciano sfuggire il matto'
+    assert won['moves'] == ['Nxe7', 'Nxh6'] and won['line'] == ['f5e7', 'f8e7', 'a8d5', 'h6h5', 'a1a6', 'd8c8']
+    assert stubborn.summary([won, knight], 3) == '2 delle tue 3 mosse sbagliate vincono ancora, ma lasciano sfuggire il matto: Nxe7, Nxh6.'
+    assert knight['moves'] == ['Ng7+'] and knight['what'] == 'perde il cavallo in g7'
+
+
 def test_the_right_idea_too_early_and_the_threat_of_the_solution():
     b = board()
     lines = {'d2e3': ['c7c5', 'e5f3'], 'f1g2': ['f7f6', 'f2f4', 'f6e5']}

@@ -119,6 +119,20 @@ def test_a_rejected_move_that_still_mates_says_a_quicker_mate_exists(client):
     slow = client.post('/api/exercises/slow/attempts', json={'session_id': s, 'move': 'h6h7', 'version': 0}).json()
     assert not slow['success'] and slow['slowerMate'] == 4
     assert 'matto (in 4)' in slow['message'] and slow['actual']['san'][-1].endswith('#')
-    # A move that does not mate keeps the usual verdict.
+    # A move that does not mate and drops a piece (Rd2 leaves Re6 to ...Qxe6) keeps the usual verdict, even at +9.
     other = client.post('/api/exercises/slow/attempts', json={'session_id': s, 'move': 'd1d2', 'version': 1}).json()
-    assert not other['success'] and other['slowerMate'] is None and 'alternativa migliore' in other['message']
+    assert not other['success'] and other['slowerMate'] is None and other['missedMate'] is None and 'alternativa migliore' in other['message']
+
+
+def test_a_rejected_move_that_stays_won_says_a_mate_was_missed(client):
+    # Puzzle 33-22B: Nxd6# mates at once, Nxe7 stays at +10 and was called "refuted".
+    fen = 'B2qkb2/3brp2/p2p3p/2p1pNp1/4P3/3P2BP/1PPQ1PP1/R4RK1 w - - 1 22'
+    with main.database() as con:
+        con.execute('INSERT INTO games(id,initial_fen,moves,player_color,elo,title,created_at,analysis,analysis_version,source) VALUES(?,?,?,?,?,?,?,?,?,?)', ('won',fen,'[]','w',1500,'Test',main.now(),None,None,'pgn'))
+        con.execute('INSERT INTO exercises(id,game_id,ply,initial_fen,history,theme,best_move,loss,due_at) VALUES(?,?,?,?,?,?,?,?,?)',
+                    ('won','won',0,fen,'[]','Riconoscere il matto','f5d6',1000,main.now()))
+    s = client.post('/api/exercises/won/sessions').json()['id']
+    won = client.post('/api/exercises/won/attempts', json={'session_id': s, 'move': 'f5e7', 'version': 0}).json()
+    assert not won['success'] and won['slowerMate'] is None, won
+    assert won['missedMate'] == 1, ' '.join(won['actual']['san'])
+    assert 'vince, ma c\'è un matto in 1' in won['message'] and won['actual']['cp'] >= main.OUTCOME_CAP_CP
