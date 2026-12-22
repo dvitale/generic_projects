@@ -25,15 +25,28 @@ Gradini: 600, 800, 1100, 1400, 1700, 2000, 2300. Si parte da 800. Vittoria 1 pun
 
 La proposta si ricalcola ogni volta dalle partite salvate (`propose`), quindi non c'è uno stato da correggere. Le partite abbandonate prima che abbiano mosso entrambi non contano.
 
+## L'errore decisivo
+
+Dopo una partita non vinta, quando l'analisi è pronta, Gioca mostra la mossa che ha ceduto di più (fra errori rilevanti e matti mancati), con la risposta di Maia e le valutazioni. Indichi con un clic il motivo; non serve rigiocarla. Il motivo più recente sceglie la domanda mostrata prima della partita successiva:
+
+| Motivo | Prima di ogni mossa |
+|---|---|
+| Non ho visto la minaccia | Che cosa fa la sua ultima mossa? |
+| Ho calcolato male | Dopo la mia mossa, quali scacchi e catture ha? |
+| Non sapevo cosa fare | Quale mio pezzo lavora di meno? |
+
 ## Statistiche
+
+Sotto la tabella compare anche il numero di errori puniti su un pezzo che l'ultima mossa di Maia aveva appena messo sotto pressione (`overlooked`, vedi [cosa-e-cambiato.md](cosa-e-cambiato.md)).
 
 Il pannello mostra, per livello, vinte, patte, perse e gli errori rilevanti a partita (matti mancati compresi) nelle partite analizzate. In **Progressi**, «Partite serie» è un gruppo a parte: non entra più in «Partite».
 
 ## API
 
 - `POST /api/games` con `{"serious": true, "elo": 800, "color": "w"}`: 409 se ce n'è già una aperta, 422 con un altro motore o un'altra posizione iniziale.
-- `GET /api/serious`: livello proposto, punti, partita aperta, risultati per livello.
-- Colonna `games.serious`, aggiunta da sola all'avvio.
+- `GET /api/serious`: livello proposto, punti, partita aperta, ultima partita con l'errore decisivo, regola, risultati per livello.
+- `POST /api/games/{id}/cause` con `{"cause": "threat" | "calculation" | "plan"}`: salva il motivo e restituisce il riepilogo.
+- Colonne `games.serious` e `games.serious_cause`, aggiunte da sole all'avvio.
 
 ## Limiti
 

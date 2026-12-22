@@ -40,3 +40,25 @@ test('a serious game hides every aid until it ends, then counts for its level',a
   await page.setViewportSize({width:390,height:844});await page.getByRole('button',{name:'Gioca',exact:true}).click()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
 })
+
+test('after a lost serious game one click gives the reason and leaves a rule for the next',async({page})=>{
+  const last={id:'lost',number:268,state:'cause',cause:null as string|null,error:{ply:20,label:'11. Nf5',before:'+4,23',after:'matto del Nero in 1',reply:'Qxg2#'}}
+  const data={level:800,points:0,played:1,moved:null,window:10,needed:7,ladder:[600,800,1100],open:null,rule:null as string|null,last,levels:[{level:800,games:1,wins:0,draws:0,losses:1,analyzed:1,errors:2,overlooked:1}]}
+  await page.route('**/api/serious',r=>r.fulfill({json:data}))
+  const sent:unknown[]=[]
+  await page.route('**/api/games/lost/cause',r=>{sent.push(r.request().postDataJSON());return r.fulfill({json:{...data,rule:'Che cosa fa la sua ultima mossa?',last:{...last,state:'done',cause:'threat'}}})})
+  const step=(id:string,extra:object)=>({id,done:0,target:1,complete:false,...extra})
+  await page.route('**/api/today',r=>r.fulfill({json:{activeDay:true,steps:[step('reviews',{target:5,done:5,complete:true,next:null}),step('serious',{state:'cause'}),step('pressure',{target:5})]}}))
+  await page.goto('/?section=play')
+  const today=page.getByRole('region',{name:'Oggi'})
+  await expect(today.getByRole('button',{name:/Ripassi\s*5 di 5/})).toBeVisible()
+  await today.getByRole('button',{name:/Partita seria/}).click()
+  const panel=page.getByRole('region',{name:'Errore decisivo'})
+  await expect(panel).toContainText('La mossa che ha deciso: 11. Nf5')
+  await page.screenshot({path:'test-results/serious-correction.png',fullPage:true})
+  await panel.getByRole('button',{name:'Non ho visto la minaccia'}).click()
+  expect(sent).toEqual([{cause:'threat'}])
+  await expect(page.getByText('Prima di ogni mossa: Che cosa fa la sua ultima mossa?')).toBeVisible()
+  await today.getByRole('button',{name:/Cosa è cambiato/}).click()
+  await expect(page.getByRole('heading',{name:'Cosa è cambiato?',level:1})).toBeVisible()
+})

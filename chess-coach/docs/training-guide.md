@@ -20,7 +20,7 @@ In [**Progressi**](http://localhost:8033/?section=progress), confronta partite c
 
 ### Esercitarti a valutare prima di rinunciare
 
-1. Apri [**Valuta la posizione**](http://localhost:8033/?section=judge) dal menu (oppure **Valuta una posizione** in Allenamento).
+1. Apri [**Valuta la posizione**](http://localhost:8033/?section=judge) dal menu, sotto **Altri esercizi** (oppure **Valuta una posizione** in Allenamento).
 2. Indica se il lato che muove è in vantaggio, equilibrio o svantaggio, senza consultare il motore. Scrivi la minaccia concreta che temi e una risorsa difensiva o offensiva.
 3. Indica quanto sei sicuro e, se è la tua impressione, **Mi sembra già persa**. Se ricordi la posizione o il punteggio, segnala la familiarità: resterà pratica.
 4. Premi **Salva e confronta con Stockfish**. Confronta le risorse della variante con quello che temevi e leggi **Da dove vengono i punti**: quanto del punteggio è materiale già sulla scacchiera, quanto viene guadagnato dalla variante e quanto da posizione e iniziativa. Puoi aprire la partita di origine o approfondire su Lichess.
@@ -62,12 +62,12 @@ La verifica del 7 ottobre ha restituito la lista dello storico senza autenticazi
 ### Prima configurazione
 
 1. Apri [**Allenamento**](http://localhost:8033/?section=schedule) nella barra laterale.
-2. Imposta inizialmente **10–15 minuti** e **2–3 posizioni nuove al giorno**. È una proposta di partenza: abbassa il limite se accumuli ripassi.
+2. Imposta inizialmente **5 ripassi al giorno** e **2–3 posizioni nuove al giorno**. È una proposta di partenza: abbassa il limite se accumuli ripassi.
 3. Seleziona i giorni in cui vuoi allenarti e premi **Salva piano**.
 4. Premi **Inizia il prossimo ripasso**. Il piano propone prima i ripassi, poi le nuove posizioni, evitando la stessa decisione sia come puzzle sia come prevenzione nella medesima lista. I posti del giorno sono divisi fra puzzle e prevenzione: un arretrato di puzzle vecchi non lascia fuori la prevenzione. Nell’elenco dei Puzzle i ripassi scaduti sono al massimo 15 al giorno; gli altri aspettano i giorni seguenti.
 5. Terminato l'esercizio, torna in **Allenamento** per aggiornare il riepilogo e aprire il successivo. Puoi interrompere: impostazioni, tentativi e scadenze restano salvati.
 
-La durata è una stima di circa due minuti per esercizio, non un conto alla rovescia. Se sbagli, la verifica effettuata conta nel lavoro di oggi: non devi riuscire per forza per considerare utile la sessione. Il riepilogo distingue verifiche, successi e pratica anticipata.
+Se sbagli, la verifica effettuata conta nel lavoro di oggi: non devi riuscire per forza per considerare utile la sessione. Il riepilogo distingue verifiche, successi e pratica anticipata.
 
 ### Come cambiano le scadenze
 
@@ -107,7 +107,7 @@ Una linea ripassata senza errori né aiuti torna dopo intervalli crescenti, come
 
 ## 3. Studio: fissare le lezioni delle tue partite
 
-Il calendario ti fa rigiocare le posizioni. **Studio**, nella barra laterale sotto Puzzle e Problemi (sul telefono nel menu **Altro**), serve a ricordare *perché* una mossa era sbagliata e a verificarlo senza aiuti. Le schede usano solo partite già analizzate (il Taccuino contiene solo le tue note): le partite di confutazione contro Stockfish non compaiono. [Apri Studio](http://localhost:8033/?section=study).
+Il calendario ti fa rigiocare le posizioni. **Studio**, nel menu sotto **Altri esercizi**, serve a ricordare *perché* una mossa era sbagliata e a verificarlo senza aiuti. Le schede usano solo partite già analizzate (il Taccuino contiene solo le tue note): le partite di confutazione contro Stockfish non compaiono. [Apri Studio](http://localhost:8033/?section=study).
 
 ### Dopo ogni partita: Impara da una partita
 

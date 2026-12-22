@@ -89,6 +89,6 @@ def test_results_and_progress_are_kept_apart(client):
                         (ident, fen, json.dumps(mate), color, 800, ident, '2026-12-22T10:00:00+00:00', json.dumps({'version': 4, 'decisions': [decision], 'critical': []}), 4, 'maia', flag))
     state = client.get('/api/serious').json()
     assert (state['points'], state['played']) == (1, 2)
-    assert state['levels'] == [{'level': 800, 'games': 2, 'wins': 1, 'draws': 0, 'losses': 1, 'analyzed': 2, 'errors': 1}]
+    assert state['levels'] == [{'level': 800, 'games': 2, 'wins': 1, 'draws': 0, 'losses': 1, 'analyzed': 2, 'errors': 1, 'overlooked': 0}]
     groups = {g['kind']: g['recent']['games'] for g in client.get('/api/learning-progress').json()['groups']}
     assert groups == {'games': 1, 'drills': 0, 'serious': 1}

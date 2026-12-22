@@ -32,7 +32,7 @@ Il livello di Maia è quello della partita e non c'è limite di mosse: le impost
 ## Limiti
 
 - La valutazione viene dall'analisi a budget limitato della partita: vicino a +3 può essere imprecisa.
-- Le posizioni convertite non tornano ancora in ripasso e non entrano nel piano di oggi.
+- Le posizioni convertite non tornano ancora in ripasso. Una posizione è il terzo passo del [piano di oggi](piano-di-oggi.md), un giorno su tre.
 
 ## Verifiche
 

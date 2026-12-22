@@ -19,7 +19,9 @@ import GapsProgress from './GapsProgress'
 import OpeningRepertoire from './OpeningRepertoire'
 import Visualization from './Visualization'
 import SafetyCheck from './SafetyCheck'
-import SeriousSetup,{useSerious} from './SeriousGame'
+import Pressure from './Pressure'
+import Today,{type TodayStep} from './Today'
+import SeriousSetup,{SeriousCorrection,useSerious} from './SeriousGame'
 import Lessons from './Lessons'
 import MoveReview from './MoveReview'
 import BlunderAlert from './BlunderAlert'
@@ -68,12 +70,14 @@ import {ShowLine} from './MistakeExplanation'
 import {pieceLabels,usePieceMoves} from './pieceOdds'
 import type { Game, Color, Exercise, Attempt, Profile, Analysis, Evaluation, PuzzleSession, PuzzleHint, Practice, PuzzlePhase } from './types'
 
-type Tab = 'schedule' | 'judge' | 'play' | 'review' | 'drill' | 'train' | 'problems' | 'visual' | 'safety' | 'lessons' | 'progress' | 'archive' | 'prevention' | 'study' | 'alternative'
+type Tab = 'schedule' | 'judge' | 'play' | 'review' | 'drill' | 'train' | 'problems' | 'visual' | 'safety' | 'pressure' | 'lessons' | 'progress' | 'archive' | 'prevention' | 'study' | 'alternative'
 const AUTO_HINT_AFTER=2 // wrong tries after which the first hint is shown without asking
 const PHASE_LABELS:Record<PuzzlePhase,string>={opening:'Apertura',middlegame:'Mediogioco',endgame:'Finale'}
 const initialFen = new Chess().fen()
 const openingMoves = new Chess().moves({verbose:true}).map(m=>m.from+m.to)
-const navigation:[Tab,string,boolean][]=[['schedule','Allenamento',true],['play','Gioca',true],['review','Rivedi',true],['train','Puzzle',true],['safety','È sicura?',false],['problems','Problemi',false],['visual','Visualizza',false],['judge','Valuta la posizione',false],['lessons','Mossa per mossa',false],['study','Studio',false],['drill','Drill',false],['prevention','Blunder prevention',false],['alternative','Trova un’alternativa',false],['progress','Progressi',false],['archive','Partite',false]]
+const navigation:[Tab,string,boolean][]=[['schedule','Allenamento',true],['play','Gioca',true],['review','Rivedi',true],['train','Puzzle',true],['pressure','Cosa è cambiato?',false],['safety','È sicura?',false],['prevention','Blunder prevention',false],['drill','Drill',false],['progress','Progressi',false],['archive','Partite',false]]
+// Kept whole, out of the way: closed under «Altri esercizi» until one is open.
+const others:[Tab,string][]=[['alternative','Trova un’alternativa'],['problems','Problemi'],['lessons','Mossa per mossa'],['study','Studio'],['judge','Valuta la posizione'],['visual','Visualizza']]
 const levels=[600,800,1100,1400,1700,2000,2300]
 const selectionHelp:Record<Selection,string>={
   'sample-full-distribution':'Sorteggio su tutte le mosse con le probabilità di Maia: varia molto, ma prima o poi esce anche una svista rara.',
@@ -81,8 +85,8 @@ const selectionHelp:Record<Selection,string>={
   'temperature-0.4-top-p-0.8':'Temperatura 0,4 e top-p 0,8: quasi sempre una delle due o tre mosse più probabili. Nelle prime 5 mosse sceglie fra tutte le mosse di Maia, così le aperture cambiano.',
   'top-move':'Sempre la mossa più probabile: nessuna varietà, anche in apertura; gioca più forte del livello indicato.',
 }
-const titles: Record<Tab, string> = {schedule:'Allenamento di oggi',judge:'Valuta la posizione',alternative:'Trova un’alternativa',study:'Studio',prevention:'Blunder prevention',play:'Gioca contro Maia',review:'Rivedi la partita',drill:'Drill',train:'Puzzle dalle tue partite',problems:'Problemi da partite reali',visual:'Visualizzazione',safety:'È sicura?',lessons:'Ragionamento mossa per mossa',progress:'Progressi',archive:'Partite'}
-const subtitles: Record<Tab, string> = {judge:'Dai la tua valutazione prima del motore, poi scopri da dove vengono i punti di Stockfish.',safety:'Prima di muovere: la mossa è sicura, o c’è una risposta che la punisce?',visual:'Segui a mente le mosse di una tua partita e rispondi su dove portano.',lessons:'Lezioni guidate da partite commentate in un libro: scegli la mossa, poi confronta l’idea del libro con Stockfish.',schedule:'Ripassi in scadenza e nuove posizioni tratte dalle tue partite.',alternative:'Quando tutte le mosse sembrano perdere: cerca da solo una mossa che tenga la partita, con aiuti solo su richiesta.',study:'Flashcard, quiz, esami di prova e quaderno degli errori costruiti dalle tue partite.',prevention:'Trova una mossa sicura nelle posizioni in cui hai commesso un blunder.',play:'Maia gioca come un avversario umano del livello che scegli.',review:'Confronta ogni mossa con Stockfish e con la scelta più probabile di Maia.',drill:'Gioca un’apertura, un finale o una tua posizione critica contro Maia.',train:'Ritrova la mossa giusta nelle posizioni in cui avevi sbagliato.',problems:'Problemi tattici del database Lichess, divisi per fasce di rating.',progress:'Errori, ripassi e temi ricorrenti nelle partite analizzate.',archive:'Apri una partita per riprenderla o rivederla.'}
+const titles: Record<Tab, string> = {schedule:'Allenamento di oggi',judge:'Valuta la posizione',alternative:'Trova un’alternativa',study:'Studio',prevention:'Blunder prevention',play:'Gioca contro Maia',review:'Rivedi la partita',drill:'Drill',train:'Puzzle dalle tue partite',problems:'Problemi da partite reali',visual:'Visualizzazione',safety:'È sicura?',pressure:'Cosa è cambiato?',lessons:'Ragionamento mossa per mossa',progress:'Progressi',archive:'Partite'}
+const subtitles: Record<Tab, string> = {judge:'Dai la tua valutazione prima del motore, poi scopri da dove vengono i punti di Stockfish.',pressure:'Prima di pensare alla tua mossa: che cosa fa l’ultima mossa dell’avversario?',safety:'Prima di muovere: la mossa è sicura, o c’è una risposta che la punisce?',visual:'Segui a mente le mosse di una tua partita e rispondi su dove portano.',lessons:'Lezioni guidate da partite commentate in un libro: scegli la mossa, poi confronta l’idea del libro con Stockfish.',schedule:'Ripassi in scadenza e nuove posizioni tratte dalle tue partite.',alternative:'Quando tutte le mosse sembrano perdere: cerca da solo una mossa che tenga la partita, con aiuti solo su richiesta.',study:'Flashcard, quiz, esami di prova e quaderno degli errori costruiti dalle tue partite.',prevention:'Trova una mossa sicura nelle posizioni in cui hai commesso un blunder.',play:'Maia gioca come un avversario umano del livello che scegli.',review:'Confronta ogni mossa con Stockfish e con la scelta più probabile di Maia.',drill:'Gioca un’apertura, un finale o una tua posizione critica contro Maia.',train:'Ritrova la mossa giusta nelle posizioni in cui avevi sbagliato.',problems:'Problemi tattici del database Lichess, divisi per fasce di rating.',progress:'Errori, ripassi e temi ricorrenti nelle partite analizzate.',archive:'Apri una partita per riprenderla o rivederla.'}
 function position(game: Game, ply: number) {
   const board = new Chess(game.initialFen)
   for (const move of game.moves.slice(0, ply)) board.move({from:move.slice(0,2),to:move.slice(2,4),promotion:move[4]})
@@ -111,8 +115,9 @@ function score(evaluation: Evaluation) { return evaluation.mate !== null ? `Matt
 export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   const [entrySection] = useState<Tab|null>(()=>{
     const section=new URLSearchParams(window.location.search).get('section')
-    return section&&['schedule','prevention','archive','drill','progress','study','problems','visual','safety','judge','lessons','alternative'].includes(section)?section as Tab:null
+    return section&&['schedule','prevention','archive','drill','progress','study','problems','visual','safety','pressure','judge','lessons','alternative'].includes(section)?section as Tab:null
   })
+  const [drillView,setDrillView]=useState<'catalog'|'convert'>('catalog'),[othersOpen,setOthersOpen]=useState(false)
   const [tab, setTab] = useState<Tab>(entrySection??'play')
   const [reviewTab,setReviewTab] = useState('moves')
   // Where a click on a listed mistake came from, so the Moves panel can lead back to the list.
@@ -161,7 +166,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   // «Partita seria»: the choice is remembered; the level is the proposed one unless another is picked for the next game.
   const [seriousMode,setSeriousMode]=useState(()=>localStorage.getItem('sparringmate-serious')==='1')
   useEffect(()=>{try{localStorage.setItem('sparringmate-serious',seriousMode?'1':'0')}catch{/* storage unavailable */}},[seriousMode])
-  const serious=useSerious(tab==='play',`${game?.id}:${game?.result}:${game?.analysis?.createdAt}`)
+  const [serious,setSerious]=useSerious(tab==='play',`${game?.id}:${game?.result}:${game?.analysis?.createdAt}`)
   const [seriousPick,setSeriousPick]=useState<number|null>(null)
   const seriousLevel=seriousPick??serious?.level??800
   // While it lasts nothing helps: the server refuses the same requests that these screens hide.
@@ -545,13 +550,20 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   }
   // Opening Puzzle before the list has loaded must still start the first due puzzle once it arrives.
   useEffect(()=>{if(tab==='train'&&!exercise&&!busy&&dueExercises[0])void pickExercise(dueExercises[0])},[tab,exercise,busy,dueExercises[0]?.id])
-  function navigate(next: Tab) {if(busy)return;setMoreOpen(false);setTab(next);if(next==='alternative')setAlternativeEpisode(null); setError(''); setNotice(''); if(next==='play'&&game&&!ongoing(game)){parked.current=game;setGame(null)} if(next==='review'&&!game&&parked.current){const back=parked.current;parked.current=null;setGame(back);setCursor(back.version)} else if(next==='review'&&game)setCursor(game.version); if(next==='train'&&!exercise&&dueExercises[0])pickExercise(dueExercises[0]); refresh().catch(fail)}
+  function openStep(step:TodayStep){
+    if(step.id==='reviews'){if(step.next)void openTraining(step.next.kind,step.next.id);else navigate('train')}
+    else if(step.id==='serious'){setSeriousMode(true);navigate('play')}
+    else if(step.id==='convert')navigate('drill','convert')
+    else navigate(step.id)
+  }
+  function navigate(next: Tab,drills:'catalog'|'convert'='catalog') {if(busy)return;setMoreOpen(false);setDrillView(drills);setTab(next);if(next==='alternative')setAlternativeEpisode(null); setError(''); setNotice(''); if(next==='play'&&game&&!ongoing(game)){parked.current=game;setGame(null)} if(next==='review'&&!game&&parked.current){const back=parked.current;parked.current=null;setGame(back);setCursor(back.version)} else if(next==='review'&&game)setCursor(game.version); if(next==='train'&&!exercise&&dueExercises[0])pickExercise(dueExercises[0]); refresh().catch(fail)}
 
   const playFromButton=(source:Game,ply:number)=>{
     const ended=position(source,ply).isGameOver()
     return <button className="play-from" disabled={busy||!!jobId||botThinking||ended} title={ended?'La partita è già conclusa in questa posizione':'Nuova partita contro Maia da questa posizione: giochi il colore in basso (usa ⇅ per cambiarlo)'}
       onClick={()=>void playFrom(source,ply)}>Gioca da qui col {boardOrientation==='w'?'Bianco':'Nero'}</button>
   }
+  const othersUsed=others.some(([key])=>key===tab),othersShown=othersOpen||othersUsed
   const opponentBar=<PlayerBar key="opponent" lower={flipped} avatar={tab==='train'?'◎':opponent==='w'?'♔':'♚'} name={opponentName} rating={tab!=='train'&&shownGame?.source!=='pgn'&&shownGame?.source!=='stockfish'?String(game?.elo||(seriousMode?seriousLevel:elo)):undefined}
     detail={tab==='train'?exercise?.theme||'Scegli un esercizio':shownGame?.source==='pgn'?'Partita importata':shownGame?.source==='stockfish'?'Piena forza · cerca la confutazione':`Livello ${game?.elo||(seriousMode?seriousLevel:elo)} · gioco umano`}
     captured={tab==='train'?[]:balance.captured(opponent)} advantage={balance.advantage(opponent)} time={thinkingTime(opponent)} active={!!shownGame&&!shownGame.result&&sideToMove===opponent}
@@ -565,6 +577,8 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
     <aside className="sidebar">
       <a className="brand" href="#" onClick={e=>{e.preventDefault();navigate('play')}}><span className="brand-mark">♞</span><span>Sparring<span className="brand-light">Mate</span><small>IL TUO SPAZIO DI ALLENAMENTO</small></span></a>
       <nav aria-label="Navigazione principale" className={moreOpen?'more-open':undefined}>{navigation.map(([key,label,primary]) => <button key={key} disabled={busy} data-primary={primary||undefined} className={tab===key?'nav-item active':'nav-item'} onClick={()=>navigate(key)} aria-current={tab===key?'page':undefined}><Icon name={key}/><span className="nav-label">{label}</span>{key==='train'&&!!profile?.due&&<b className="nav-badge">{profile.due}</b>}</button>)}
+        <button className="nav-item nav-others" aria-expanded={othersShown} disabled={othersUsed} onClick={()=>setOthersOpen(v=>!v)}><Icon name="more"/><span className="nav-label">Altri esercizi</span></button>
+        {othersShown&&others.map(([key,label])=><button key={key} disabled={busy} className={tab===key?'nav-item nav-other active':'nav-item nav-other'} onClick={()=>navigate(key)} aria-current={tab===key?'page':undefined}><Icon name={key}/><span className="nav-label">{label}</span></button>)}
         <button className={`nav-item nav-more ${!navigation.find(([key])=>key===tab)?.[2]?'active':''}`} aria-expanded={moreOpen} onClick={()=>setMoreOpen(v=>!v)}><Icon name="more"/><span className="nav-label">Altro</span></button></nav>
     </aside>
     <main className={'page-'+tab}>
@@ -575,8 +589,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
       {showImport&&<ImportGames onImported={()=>void refresh().catch(fail)} onOpen={id=>void openGame(id)}/>}
 
 
-      {tab==='schedule'?<TrainingPlan onJudge={()=>navigate('judge')} onOpen={(kind,id)=>void openTraining(kind,id)} onImport={()=>setShowImport(true)}/>:tab==='judge'?<PositionJudgment onReview={(id,ply)=>void openGame(id,ply)}/>:tab==='visual'?<Visualization/>:tab==='safety'?<SafetyCheck onReview={(id,ply)=>void openGame(id,ply)}/>:tab==='lessons'?<Lessons onPlayFrom={(fen,color,title)=>void playFromFen(fen,color,elo,title)}/>:tab==='problems'?<Problems onPlayFrom={(fen,color,title)=>void playFromFen(fen,color,elo,title)}/>:tab==='prevention'?<BlunderPrevention startPositionId={requestedPrevention} onStarted={()=>setRequestedPrevention(null)} onArchive={()=>navigate('archive')} onReview={(id,ply)=>void openGame(id,ply)} onPlayMistake={(id,m)=>void playMistake('prevention',id,m)} onPlayFrom={(fen,color,title)=>void playFromFen(fen,color,elo,title)}/>:tab==='drill'?<Drills startTemplateId={requestedDrill} onStarted={()=>setRequestedDrill(null)} startLineId={requestedLine} onLineStarted={()=>setRequestedLine(null)} onReview={g=>{keepGame(g);setCursor(g.version);setTab('review');refresh().catch(fail)}}/>:tab==='progress'?<div className="progress-layout"><PerformanceProgress/><LearningProgress onPractice={()=>navigate('judge')}/><GapsProgress onStudy={()=>navigate('problems')} onPuzzle={id=>void openTraining('puzzle',id)}/><CandidatesProgress/><OpeningRepertoire onReview={(id,ply)=>void openGame(id,ply)} onDrill={id=>{setRequestedDrill(id);setTab('drill')}}/><AlternativeProgress/>
-        <section className="panel"><span className="eyebrow">SESSIONE CONSIGLIATA</span><h2>Piano di 25 minuti</h2>{profile?.plan.map((item,i)=><div className="plan-row" key={item.title}><span className="step-number">0{i+1}</span><div><h3>{item.title}</h3><p>{item.description}</p></div><span className="duration">{item.minutes} min</span></div>)}<button className="primary" onClick={()=>navigate(exercises.length?'train':'play')}>Inizia la sessione →</button></section>
+      {tab==='schedule'?<><Today onStep={openStep}/><TrainingPlan onJudge={()=>navigate('judge')} onOpen={(kind,id)=>void openTraining(kind,id)} onImport={()=>setShowImport(true)}/></>:tab==='judge'?<PositionJudgment onReview={(id,ply)=>void openGame(id,ply)}/>:tab==='visual'?<Visualization/>:tab==='pressure'?<Pressure onReview={(id,ply)=>void openGame(id,ply)}/>:tab==='safety'?<SafetyCheck onReview={(id,ply)=>void openGame(id,ply)}/>:tab==='lessons'?<Lessons onPlayFrom={(fen,color,title)=>void playFromFen(fen,color,elo,title)}/>:tab==='problems'?<Problems onPlayFrom={(fen,color,title)=>void playFromFen(fen,color,elo,title)}/>:tab==='prevention'?<BlunderPrevention startPositionId={requestedPrevention} onStarted={()=>setRequestedPrevention(null)} onArchive={()=>navigate('archive')} onReview={(id,ply)=>void openGame(id,ply)} onPlayMistake={(id,m)=>void playMistake('prevention',id,m)} onPlayFrom={(fen,color,title)=>void playFromFen(fen,color,elo,title)}/>:tab==='drill'?<Drills initialView={drillView} startTemplateId={requestedDrill} onStarted={()=>setRequestedDrill(null)} startLineId={requestedLine} onLineStarted={()=>setRequestedLine(null)} onReview={g=>{keepGame(g);setCursor(g.version);setTab('review');refresh().catch(fail)}}/>:tab==='progress'?<div className="progress-layout"><PerformanceProgress/><LearningProgress onPractice={()=>navigate('judge')}/><GapsProgress onStudy={()=>navigate('problems')} onPuzzle={id=>void openTraining('puzzle',id)}/><CandidatesProgress/><OpeningRepertoire onReview={(id,ply)=>void openGame(id,ply)} onDrill={id=>{setRequestedDrill(id);setTab('drill')}}/><AlternativeProgress/>
         <section className="panel"><span className="eyebrow">DATI RACCOLTI</span><h2>{profile?.confidence||'Nessun dato'}</h2><div className="stat-tiles"><div><strong>{profile?.games||0}</strong><span>partite salvate</span></div><div><strong>{profile?.attempts||0}</strong><span>tentativi</span></div><div><strong>{profile?.unaidedSuccesses||0}</strong><span>primi tentativi riusciti</span></div></div>{profile?.themes.length?<><h3>Posizioni per tema</h3><BarList items={profile.themes.map(t=>({key:t.theme,label:t.theme,value:t.examples}))}/></>:<p className="empty-text">Analizza una partita per iniziare a raccogliere le tue posizioni di allenamento.</p>}<InfoNote>I successi contano solo il primo tentativo senza aiuti, su esercizi nuovi o in scadenza. Le ripetizioni immediate restano pratica. Non sono ancora una misura di padronanza: servono anche verifiche su posizioni nuove.</InfoNote></section>
         <section className="panel"><h2>Tattica e posizione nelle tue decisioni</h2>{profile?.domains?.length?<BarList items={profile.domains.map(d=>({key:d.kind,label:d.label,value:d.examples}))}/>:null}<InfoNote summary="Come leggere i conteggi">Conteggi di decisioni con peggioramento: le posizioni ripetute sono contate una volta. Indicano cosa rivedere, non una diagnosi di carenze. La categoria posizionale segnala indizi, non una causa dimostrata.</InfoNote></section>
         <ExamProgress/>
@@ -584,7 +597,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
         actions={{onPuzzle:id=>void openTraining('puzzle',id),onPrevention:id=>void openTraining('prevention',id),onDrill:id=>{setRequestedDrill(id);setTab('drill')},onPlayMistake:m=>void playMistake('study',studyGame??'',m),onReview:(id,ply)=>void openGame(id,ply)}}/>
       :tab==='archive'?null:tab==='alternative'?<FindAlternative episodeId={alternativeEpisode} onEpisode={setAlternativeEpisode} onReview={(id,ply)=>void openGame(id,ply)} onPlayFrom={(fen,color,title)=>void playFromFen(fen,color,elo,title)}/>
       :tab==='play'&&guided&&game?<FindAlternative embedded episodeId={guided} onEpisode={id=>{if(id)setAlternativeEpisode(id);setGuided(null);if(id)setTab('alternative')}} onClose={()=>setGuided(null)} onReview={(id,ply)=>void openGame(id,ply)} onPlayFrom={(fen,color,title)=>void playFromFen(fen,color,elo,title)} onApplied={next=>{keepGame(next,true);setGuided(null)}}/>
-      :<div className={'training-layout layout-'+tab}>
+      :<>{tab==='play'&&!(game&&ongoing(game))&&<Today onStep={openStep} disabled={busy} refresh={`${serious?.last?.id}:${serious?.last?.state}:${serious?.open?.id}`}/>}<div className={'training-layout layout-'+tab}>
         <section className="board-column">
           {flipped?playerBar:opponentBar}
           {/* Stockfish bar on the left of the board. */}
@@ -632,6 +645,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
           {tab==='review'&&!game&&<div role="tabpanel" id="review-panel-quality" aria-labelledby="review-tab-quality" hidden={reviewTab!=='quality'} className="panel">Seleziona una partita per rivedere la qualità delle decisioni.</div>}
           {tab==='play'&&<>
             {game?.source==='stockfish'&&<section className="panel refutation-panel" aria-label="Confutazione"><span className="eyebrow">IMPARA DAL TENTATIVO</span><h3>Difendi {refutationOrigin?.gameId===game.id?refutationOrigin.san:'la tua mossa'} contro Stockfish</h3><p className="muted">La partita parte dopo la mossa che l’esercizio ha rifiutato. Stockfish gioca a piena forza: la sua prima risposta è di solito ciò che non avevi visto. Annulla e prova altre difese per capire se il problema si può riparare.</p><small className="footnote">Partita di studio: non crea puzzle e non entra nei Progressi.</small>{refutationOrigin?.gameId===game.id&&<button className="full" disabled={busy} onClick={()=>{const origin=refutationOrigin;if(origin.kind==='study')navigate('study');else if(origin.kind==='puzzle'&&exercise?.id===origin.targetId)setTab('train');else void openTraining(origin.kind,origin.targetId)}}>← Torna {refutationOrigin.kind==='puzzle'?'al puzzle':refutationOrigin.kind==='study'?'allo studio':'all’esercizio'}</button>}</section>}
+            {serious&&(seriousMode||game?.serious)&&!seriousRunning&&(serious.last?.state==='cause'||game?.id===serious.last?.id)&&<SeriousCorrection data={serious} onData={setSerious} onReview={(id,ply)=>void openGame(id,ply)}/>}
             {game&&<MoveHistory key={game.id} game={game} ply={playPly} onPosition={showPlayPosition} onReview={analyze} reviewDisabled={seriousRunning||!game.version||busy||botThinking||!!jobId}/>}
             <section className="panel play-setup"><span className="eyebrow">IL TUO SPARRING PARTNER</span><h2>{game?'Nuova partita':engine==='experimental'?'Gioca contro lo Sperimentale':'Gioca contro Maia'}</h2><p className="muted">Mosse e imperfezioni ispirate al gioco umano.</p>
               <div className="segmented" role="group" aria-label="Tipo di partita">{([[false,'Libera'],[true,'Seria']] as const).map(([value,label])=><button key={label} aria-pressed={seriousMode===value} disabled={busy} onClick={()=>setSeriousMode(value)}>{label}</button>)}</div>
@@ -671,7 +685,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
           {tab==='train'&&exercise&&<MistakeHistory key={exercise.id} kind="puzzle" targetId={exercise.id} revision={session?.version??0} onPlay={m=>void playMistake('puzzle',exercise.id,m)}/>}
           {tab==='train'&&attempt?.closed&&attempt.insight&&<section className="panel"><ChessInsights insight={attempt.insight} compact/></section>}
         </aside>
-      </div>}
+      </div></>}
       {tab==='archive'&&<GameArchive games={saved} disabled={!!jobId||busy} onOpen={id=>void openGame(id)}/>}
       <footer>SparringMate · Prototipo locale <span>Maia per il gioco umano. Stockfish per la verifica.</span></footer>
     </main>

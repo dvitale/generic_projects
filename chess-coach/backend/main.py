@@ -38,7 +38,7 @@ from . import live_eval
 from . import puzzle_history
 from . import stubborn
 from . import opening_lines
-from . import conversion, safety, serious
+from . import conversion, daily, pressure, safety, serious
 from . import gaps
 from . import candidates, notes
 from . import auth
@@ -153,6 +153,7 @@ def init_db():
         alternatives.init_schema(con)
         visualization.init_schema(con)
         safety.init_schema(con)
+        pressure.init_schema(con)
         serious.init_schema(con)
         lessons.init_schema(con)
         lessons.init_walk_schema(con)
@@ -332,6 +333,10 @@ def game_result(row, board, stored_headers=None):
         return outcome.result()
     headers = json.loads(row['pgn_headers']) if stored_headers is None else stored_headers
     return headers.get('Result', '*')
+
+
+def played_result(row):
+    return game_result(row, reconstruct(row['initial_fen'], json.loads(row['moves'])))
 
 
 def game_pgn(row, include_times=True):
@@ -1766,7 +1771,7 @@ def drill_catalog():
 @app.get("/api/conversions")
 def conversions():
     with database() as con:
-        return conversion.catalog(con, lambda row: game_result(row, reconstruct(row['initial_fen'], json.loads(row['moves']))))
+        return conversion.catalog(con, played_result)
 
 
 @app.post("/api/drills/{template_id}/start")
@@ -1869,10 +1874,7 @@ def profile():
                 kind=(saved if saved and saved.get('version')==insights.VERSION else insights.compare(d['fen'],d['played'],d['best'],d['actual'],d.get('stockfishCandidates')))['kind']
                 if kind in domains:domains[kind]+=1
     return {"games": game_count, "attempts": attempts_count, "independentAttempts": independent, "unaidedSuccesses": unaided, "due": due, "newWaiting": waiting, "reviewsPostponed": postponed,
-            "themes": themes, "domains": [{'kind':key,'label':insights.LABELS[key],'examples':value} for key,value in domains.items()], "confidence": "Dati raccolti finora",
-            "plan": [{"title": "Ripassa i puzzle in scadenza", "minutes": 5, "description": f"{due} esercizi pronti per il ripasso."},
-                     {"title": "Un drill e una partita", "minutes": 15, "description": "Gioca un drill da una tua posizione critica, poi una partita contro Maia controllando scacchi, catture e minacce a ogni mossa."},
-                     {"title": "Rivedi un momento critico", "minutes": 5, "description": "Confronta la tua scelta con una variante verificata da Stockfish."}]}
+            "themes": themes, "domains": [{'kind':key,'label':insights.LABELS[key],'examples':value} for key,value in domains.items()], "confidence": "Dati raccolti finora"}
 
 
 @app.get('/api/tutor/status')
@@ -1963,7 +1965,9 @@ piece_moves.install(app)
 position_analysis.install(app)
 visualization.install(app, database, now)
 safety.install(app, database, now)
-serious.install(app, database, game_result)
+pressure.install(app, database, lambda: now())
+serious.install(app, database, played_result)
+daily.install(app, database, lambda: now(), played_result)
 lessons.install(app, database, now)
 def candidate_verdict(exercise_id, board, move):
     success, _, _, actual, _ = judge_try(exercise_id, board, move)

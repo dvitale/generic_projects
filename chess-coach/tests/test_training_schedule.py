@@ -43,9 +43,9 @@ def test_plan_settings_limits_timezone_and_duplicate_positions(client):
                         (f'ex{i}','seed',i+1,row['initial_fen'],'[]','Test','g6g7',1000,row['due_at']))
         p=schedule.plan(con,'2030-03-30T23:30:00+00:00')
         assert p['today']=='2030-03-31'
-        assert len(p['queue'])==3
+        assert len(p['queue'])==2
         assert len({(x['gameId'],x['ply']) for x in p['queue']})==len(p['queue'])
-    settings={'minutes':5,'newLimit':1,'weekdays':[0,1,2,3,4,5,6],'timezone':'Europe/Rome'}
+    settings={'reviews':2,'newLimit':1,'weekdays':[0,1,2,3,4,5,6],'timezone':'Europe/Rome'}
     p=client.post('/api/training-plan/settings',json=settings).json()
     assert p['target']==2 and len(p['queue'])==1
     assert client.get('/api/training-plan').json()['settings']==settings
@@ -95,8 +95,8 @@ def test_the_plan_shares_the_day_between_puzzles_and_the_blunder_prevention(clie
                         (f'old{i}','seed',i+1,row['initial_fen'],'[]','Test','g6g7',1000,'2000-01-01T00:00:00+00:00'))
     queue=client.get('/api/training-plan').json()['queue']
     # Ten puzzles waiting since long ago no longer fill the whole day.
-    assert len(queue)==7 and position['id'] in {q['id'] for q in queue}
-    assert sum(q['kind']=='puzzle' for q in queue)==6
+    assert len(queue)==5 and position['id'] in {q['id'] for q in queue}
+    assert sum(q['kind']=='puzzle' for q in queue)==4
 
 
 def test_due_reviews_are_offered_a_few_a_day_the_least_recently_shown_first(client,monkeypatch):

@@ -20,7 +20,7 @@ Al tutor arrivano solo FEN, minaccia temuta, mosse considerate, alternative veri
 - **Segna e continua** salva il momento senza mostrare aiuti. Non cambia la partita e non conta come suggerimento.
 - **Aiutami a ragionare** apre l’esercizio su una scacchiera separata.
   - In Gioca resta dentro la pagina della partita: la partita aspetta e il tempo di riflessione continua a contare come prima.
-  - Da Rivedi apre la sezione **Trova un’alternativa** (voce **Altro** sui telefoni).
+  - Da Rivedi apre la sezione **Trova un’alternativa** (nel menu sotto **Altri esercizi**).
 
 Ogni episodio conserva la partita, la semimossa, la FEN e il colore del giocatore.
 

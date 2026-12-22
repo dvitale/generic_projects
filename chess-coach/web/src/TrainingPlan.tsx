@@ -2,11 +2,11 @@ import {useEffect,useState} from 'react'
 import {api} from './api'
 import InfoNote from './InfoNote'
 
-type Item={kind:'puzzle'|'prevention'|'alternative'|'line';id:string;title:string;theme:string;stage:number;new:boolean;readyAt:string}
-type Settings={minutes:number;newLimit:number;weekdays:number[];timezone:string}
-type Plan={settings:Settings;today:string;activeDay:boolean;target:number;completed:number;successful:number;practice:number;ready:number;waiting:number;total:number;queue:Item[];calendar:{date:string;planned:boolean;due:number}[];nextDue:string|null}
+export type TrainingItem={kind:'puzzle'|'prevention'|'alternative'|'line';id:string;title:string;theme:string;stage:number;new:boolean;readyAt:string}
+type Settings={reviews:number;newLimit:number;weekdays:number[];timezone:string}
+type Plan={settings:Settings;today:string;activeDay:boolean;target:number;completed:number;successful:number;practice:number;ready:number;waiting:number;total:number;queue:TrainingItem[];calendar:{date:string;planned:boolean;due:number}[];nextDue:string|null}
 const days=['Lun','Mar','Mer','Gio','Ven','Sab','Dom']
-export default function TrainingPlan({onOpen,onImport,onJudge}:{onOpen:(kind:Item['kind'],id:string)=>void;onImport:()=>void;onJudge:()=>void}){
+export default function TrainingPlan({onOpen,onImport,onJudge}:{onOpen:(kind:TrainingItem['kind'],id:string)=>void;onImport:()=>void;onJudge:()=>void}){
   const [plan,setPlan]=useState<Plan|null>(null),[settings,setSettings]=useState<Settings|null>(null)
   const [error,setError]=useState(''),[saving,setSaving]=useState(false)
   const [guideOpened,setGuideOpened]=useState(false)
@@ -51,12 +51,12 @@ export default function TrainingPlan({onOpen,onImport,onJudge}:{onOpen:(kind:Ite
       <span className="due-count" aria-label={`${day.due} scadenze`}>{day.due}</span>{!day.planned&&<small className="day-kind">Pausa</small>}</li>})}</ol>
       <InfoNote summary="Come funziona il ripasso"><p>Primo successo senza aiuti: richiamo dopo 4 ore. Poi 1, 3, 7, 14, 30, 90 e 180 giorni, se riesci ancora al primo tentativo.</p><p>Errore o soluzione mostrata: il livello riparte e la verifica successiva attende 4 ore. Puoi esercitarti subito, ma la ripetizione anticipata non fa avanzare il calendario. Un puzzle sbagliato resta nella lista da ripassare.</p><p>Le scadenze cambiano dopo ogni verifica; gli arretrati compaiono oggi. Il calendario misura il ricordo di queste posizioni, non dimostra che riconosci lo stesso pericolo in una partita nuova. Sistema ispirato alla ripetizione dilazionata, indipendente da MoveTrainer.</p></InfoNote>
     </section>
-    <details className="panel settings-panel"><summary>Organizza la settimana{settings&&<small>{settings.minutes} min · {settings.weekdays.length} giorni · max {settings.newLimit} nuove</small>}</summary>{settings&&<div className="settings-body">
-      <label className="field-label">Minuti per sessione <input aria-label="Minuti per sessione" type="number" min={5} max={60} value={settings.minutes} onChange={e=>setSettings({...settings,minutes:Number(e.target.value)})}/></label>
+    <details className="panel settings-panel"><summary>Organizza la settimana{settings&&<small>{settings.reviews} ripassi · {settings.weekdays.length} giorni · max {settings.newLimit} nuove</small>}</summary>{settings&&<div className="settings-body">
+      <label className="field-label">Ripassi al giorno <input aria-label="Ripassi al giorno" type="number" min={1} max={30} value={settings.reviews} onChange={e=>setSettings({...settings,reviews:Number(e.target.value)})}/></label>
       <label className="field-label">Massimo di posizioni nuove al giorno <input aria-label="Posizioni nuove al giorno" type="number" min={0} max={10} value={settings.newLimit} onChange={e=>setSettings({...settings,newLimit:Number(e.target.value)})}/></label>
       <div className="schedule-days chip-row" role="group" aria-label="Giorni di allenamento">{days.map((d,i)=><label key={d} className="chip"><input type="checkbox" checked={settings.weekdays.includes(i)} onChange={e=>setSettings({...settings,weekdays:e.target.checked?[...settings.weekdays,i]:settings.weekdays.filter(x=>x!==i)})}/>{d}</label>)}</div>
       <button className="primary" disabled={saving||!settings.weekdays.length} onClick={save}>{saving?'Salvataggio…':'Salva piano'}</button>
-      <p className="footnote">Circa due minuti per esercizio, senza conto alla rovescia. Orari in {settings.timezone}. I giorni di pausa non cancellano i ripassi arretrati.</p>
+      <p className="footnote">Il piano propone al massimo 2 posizioni nuove al giorno e, fra i puzzle nuovi, quelli costati almeno 3 pedoni: gli altri restano in Puzzle. Orari in {settings.timezone}. I giorni di pausa non cancellano i ripassi arretrati.</p>
     </div>}</details>
     <section className="panel guide-card" aria-label="Valuta la posizione, dal piano">
       <div><h3>Valuta la posizione</h3><p className="muted">Allena il giudizio prima del motore: dai la tua valutazione, poi vedi quella di Stockfish e da dove vengono i punti.</p></div>

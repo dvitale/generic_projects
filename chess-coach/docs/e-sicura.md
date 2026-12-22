@@ -45,7 +45,7 @@ Il riepilogo riguarda le ultime 30 risposte e tiene separate pericolose e sicure
 ## Limiti
 
 - In partita le mosse pericolose sono molto più rare della metà: l'esercizio allena il controllo, non la frequenza.
-- Le posizioni sono tue e alcune si possono ricordare. L'esercizio non entra ancora nel piano di oggi.
+- Le posizioni sono tue e alcune si possono ricordare. Cinque domande sono il terzo passo del [piano di oggi](piano-di-oggi.md), un giorno su tre.
 
 ## Verifiche
 

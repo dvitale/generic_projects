@@ -22,19 +22,25 @@ PREVENTION_LISTED = ("{0}enabled=1 AND ({0}reach_status IS NULL OR {0}reach_stat
                      "AND x.retired IS NULL AND EXISTS(SELECT 1 FROM attempts a WHERE a.exercise_id=x.id))")
 # Other scheduled items, as functions(con) returning plan rows; they keep their own review rules.
 PROVIDERS = []
+# New positions the plan of the day takes at most, and the loss (centipawns) a new puzzle needs to enter it by itself: the
+# games create puzzles faster than a few a day can be solved, so the plan takes the ones that cost the most.
+PLAN_NEW, PLAN_LOSS = 2, 300
 
 
 def init_schema(con):
     con.executescript('''
     CREATE TABLE IF NOT EXISTS training_settings(id INTEGER PRIMARY KEY CHECK(id=1), minutes INTEGER NOT NULL,
       new_limit INTEGER NOT NULL, weekdays TEXT NOT NULL, timezone TEXT NOT NULL);
-    INSERT OR IGNORE INTO training_settings VALUES(1,15,3,'[0,1,2,3,4,5,6]','Europe/Rome');
+    INSERT OR IGNORE INTO training_settings(id,minutes,new_limit,weekdays,timezone) VALUES(1,15,3,'[0,1,2,3,4,5,6]','Europe/Rome');
     CREATE TABLE IF NOT EXISTS training_reviews(kind TEXT NOT NULL,target_id TEXT NOT NULL,session_id TEXT NOT NULL,
       created_at TEXT NOT NULL,success INTEGER NOT NULL,independent INTEGER NOT NULL,
       PRIMARY KEY(kind,session_id));
     CREATE TABLE IF NOT EXISTS training_memory(kind TEXT NOT NULL,target_id TEXT NOT NULL,
       review_after TEXT NOT NULL,PRIMARY KEY(kind,target_id));
     ''')
+    # `minutes` stays for the databases that have it: the length of the day is a number of reviews.
+    if 'reviews' not in {r[1] for r in con.execute('PRAGMA table_info(training_settings)')}:
+        con.execute('ALTER TABLE training_settings ADD COLUMN reviews INTEGER NOT NULL DEFAULT 5')
 
 
 def day_start(con, timestamp):
@@ -99,14 +105,14 @@ def record(con, kind, row, session, success, assisted, timestamp, cap=None, hour
 
 
 class Settings(BaseModel):
-    minutes: int = Field(ge=5,le=60)
+    reviews: int = Field(ge=1,le=30)
     newLimit: int = Field(ge=0,le=10)
     weekdays: list[int] = Field(min_length=1,max_length=7)
     timezone: str = Field(default='Europe/Rome',max_length=80)
 
 
 def settings_view(row):
-    return {'minutes':row['minutes'],'newLimit':row['new_limit'],'weekdays':json.loads(row['weekdays']),'timezone':row['timezone']}
+    return {'reviews':row['reviews'],'newLimit':row['new_limit'],'weekdays':json.loads(row['weekdays']),'timezone':row['timezone']}
 
 
 def plan(con, timestamp):
@@ -127,13 +133,15 @@ def plan(con, timestamp):
             ready_at=max(r['due_at'],r['review_after'] or r['due_at'])
             rows.append({'kind':kind,'id':r['id'],'gameId':r['game_id'],'ply':r['ply'],
               'title':numbered(r['game_title'],r['game_number']),'theme':r['theme'] if kind=='puzzle' else 'Evita il blunder',
-              'stage':r['streak'],'dueAt':r['due_at'],'readyAt':ready_at,'new':not r['reviews'] and r['streak']==0})
+              'stage':r['streak'],'dueAt':r['due_at'],'readyAt':ready_at,'new':not r['reviews'] and r['streak']==0,
+              'loss':r['loss'] if kind=='puzzle' else None})
     for provider in PROVIDERS:rows.extend(provider(con))
-    rows.sort(key=lambda r:(r['new'],r['readyAt'],r['id']))
+    # Among the new positions the puzzles come last, the costliest first as in the Puzzle list.
+    rows.sort(key=lambda r:(r['new'],r['new'] and r['kind']=='puzzle',-(r.get('loss') or 0) if r['new'] else 0,r['readyAt'],r['id']))
     ready=[r for r in rows if r['readyAt']<=timestamp]
     # Do not prescribe the same decision twice through puzzle and prevention.
     queue=[];positions=set();new_count=0
-    total_target=max(1,settings['minutes']//2)
+    total_target=settings['reviews'];new_limit=min(settings['newLimit'],PLAN_NEW)
     new_done=0
     for r in independent:
         older=con.execute('SELECT 1 FROM training_reviews WHERE kind=? AND target_id=? AND independent=1 AND created_at<?',
@@ -153,7 +161,10 @@ def plan(con, timestamp):
             if len(queue)>=slots:break
             if r in queue or identity in positions or (r['kind'],r['id']) in seen_today:continue
             if limited and sum(q['kind']==r['kind'] for q in queue)>=share:continue
-            if r['new'] and new_count+new_done>=settings['newLimit']:continue
+            # One new position of each kind before a second one, or one kind would always take them all.
+            if limited and r['new'] and any(q['new'] and q['kind']==r['kind'] for q in queue):continue
+            if r['new'] and new_count+new_done>=new_limit:continue
+            if r['new'] and r['kind']=='puzzle' and r['loss']<PLAN_LOSS:continue
             queue.append(r);positions.add(identity);new_count+=int(r['new'])
     queue.sort(key=lambda r:(r['new'],r['readyAt'],r['id']))
     calendar=[]
@@ -181,6 +192,6 @@ def install(app,database,now):
         try:ZoneInfo(body.timezone)
         except (ZoneInfoNotFoundError,ValueError):raise HTTPException(422,'Fuso orario non valido.')
         with database() as con:
-            con.execute('UPDATE training_settings SET minutes=?,new_limit=?,weekdays=?,timezone=? WHERE id=1',
-                        (body.minutes,body.newLimit,json.dumps(sorted(body.weekdays)),body.timezone))
+            con.execute('UPDATE training_settings SET reviews=?,new_limit=?,weekdays=?,timezone=? WHERE id=1',
+                        (body.reviews,body.newLimit,json.dumps(sorted(body.weekdays)),body.timezone))
             return plan(con,now())

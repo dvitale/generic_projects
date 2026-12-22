@@ -16,8 +16,8 @@ import Conversions,{conversionVerdict} from './Conversions'
 import OpeningStatus from './OpeningStatus'
 
 interface Template { id:string; name:string; kind:string; theme:string; goal:string; reason:string; color:Color|null; fen?:string; source?:string }
-export default function Drills({onReview,startTemplateId,onStarted,startLineId,onLineStarted}:{onReview:(game:Game)=>void;startTemplateId?:string|null;onStarted?:()=>void;startLineId?:string|null;onLineStarted?:()=>void}) {
-  const [view,setView]=useState('catalog')
+export default function Drills({onReview,startTemplateId,onStarted,startLineId,onLineStarted,initialView='catalog'}:{initialView?:'catalog'|'convert';onReview:(game:Game)=>void;startTemplateId?:string|null;onStarted?:()=>void;startLineId?:string|null;onLineStarted?:()=>void}) {
+  const [view,setView]=useState<string>(initialView)
   const [catalog,setCatalog]=useState<Template[]>([])
   const [game,setGame]=useState<Game|null>(null)
   const boardOrientation=useBoardOrientation(game?.playerColor??'w')
