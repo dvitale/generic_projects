@@ -19,6 +19,7 @@ import GapsProgress from './GapsProgress'
 import OpeningRepertoire from './OpeningRepertoire'
 import Visualization from './Visualization'
 import SafetyCheck from './SafetyCheck'
+import SeriousSetup,{useSerious} from './SeriousGame'
 import Lessons from './Lessons'
 import MoveReview from './MoveReview'
 import BlunderAlert from './BlunderAlert'
@@ -157,6 +158,16 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   useEffect(()=>{try{localStorage.setItem('sparringmate-selection',selection)}catch{/* storage unavailable */}},[selection])
   useEffect(()=>{if(engine==='experimental'&&opponents.status?.available){const [low,high]=experimentalRange(opponents.status);setElo(value=>Math.min(high,Math.max(low,value)))}},[engine,opponents.status])
   const eloRange:[number,number]=engine==='experimental'?experimentalRange(opponents.status):[600,2600]
+  // «Partita seria»: the choice is remembered; the level is the proposed one unless another is picked for the next game.
+  const [seriousMode,setSeriousMode]=useState(()=>localStorage.getItem('sparringmate-serious')==='1')
+  useEffect(()=>{try{localStorage.setItem('sparringmate-serious',seriousMode?'1':'0')}catch{/* storage unavailable */}},[seriousMode])
+  const serious=useSerious(tab==='play',`${game?.id}:${game?.result}:${game?.analysis?.createdAt}`)
+  const [seriousPick,setSeriousPick]=useState<number|null>(null)
+  const seriousLevel=seriousPick??serious?.level??800
+  // While it lasts nothing helps: the server refuses the same requests that these screens hide.
+  const seriousRunning=!!game?.serious&&!game.result
+  // Whether the settings of the panel can start a game now.
+  const cannotStart=seriousMode?!serious||!!serious.open:engine==='experimental'&&!opponents.status?.available
   const [busy, setBusy] = useState(false)
   const [botThinking, setBotThinking] = useState(false)
   const [error, setError] = useState('')
@@ -253,6 +264,8 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
     return () => { stopped = true; clearTimeout(timer) }
   }, [jobId])
 
+  // Review analyses: a running serious game opens in Play, from the archive, from the menu and on reload alike.
+  useEffect(()=>{if(tab==='review'&&seriousRunning){setTab('play');setNotice('Partita seria in corso: la revisione si apre quando finisce.')}},[tab,seriousRunning])
   const playPly=game?playPosition?.id===game.id?Math.min(playPosition.ply,game.moves.length):game.moves.length:0
   const browsingHistory=tab==='play'&&!!game&&playPly<game.moves.length
   function showPlayPosition(ply:number){if(game)setPlayPosition(ply>=game.moves.length?null:{id:game.id,ply:Math.max(0,ply)})}
@@ -263,7 +276,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   const boardFen = tab === 'train' && puzzleBoard ? puzzleBoard.fen() : tab === 'review' ? reviewBoard.fen() : browsingHistory && game ? position(game,playPly).fen() : game?.fen || initialFen
   const orientation: Color = tab === 'train' && exercise ? exercise.turn : game?.playerColor || (color==='b'?'b':'w')
   // No game in Play: playing White, the first move on the starting board starts one with the panel's settings.
-  const freshStart = tab === 'play' && !game && color !== 'b' && !botThinking && !(engine==='experimental'&&!opponents.status?.available)
+  const freshStart = tab === 'play' && !game && color !== 'b' && !botThinking && !cannotStart
   const legal = tab === 'train' ? exercise?.legalMoves || [] : freshStart ? openingMoves : game?.legalMoves || []
   const canMove = !busy && !jobId && (freshStart || (tab === 'train' ? !!exercise && !!session && (!attempt?.closed || practicing && !practice?.result?.success) : tab === 'play' && !browsingHistory && !!game && !game.result && (game.source === 'maia' || game.source === 'stockfish') && game.turn === game.playerColor && !botThinking))
   const decision = game?.analysis?.decisions.find(d=>d.ply === cursor)
@@ -276,7 +289,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   const pieceVerdicts=usePieceMoves(boardFen,inspecting?pieceSquare:null)
   const inspect=inspecting?{square:pieceSquare,labels:pieceSquare?pieceLabels(pieceSquare,reviewLegal,visiblePrediction,pieceVerdicts.moves):[],
     onSelect:(square:string|null)=>setPieceSquare(square&&reviewLegal.some(m=>m.startsWith(square))?square:null)}:undefined
-  const moveHint=useMoveSuggestion(tab==='play'&&!browsingHistory?game:null)
+  const moveHint=useMoveSuggestion(tab==='play'&&!browsingHistory&&!seriousRunning?game:null)
   const analysisArrows:AnalysisArrow[]=[]
   const puzzleSolution=attempt?.success?attempt.actual?.pv[0]:undefined
   if(tab==='play'&&game?.fen===boardFen)analysisArrows.push(...moveHint.arrows)
@@ -295,7 +308,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   const series=useMemo(()=>tab==='review'&&game?evaluationSeries(game):null,[tab,game])
   const point=series?.points.find(p=>p.position===cursor)
   // Review always shows the bar: the setting only hides it while playing and in Puzzle.
-  const {evalBar}=useBoardSettings(),showEval=evalBar||tab==='review'
+  const {evalBar}=useBoardSettings(),showEval=!seriousRunning&&(evalBar||tab==='review')
   const flipped=useBoardFlip(),boardOrientation=useBoardOrientation(orientation)
   useFlipShortcut()
   // Without a saved analysis (live game, unanalysed review) the bar asks Stockfish for a quick evaluation.
@@ -356,13 +369,13 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   }, [tab, boardFen, reviewElo, retry, needsPrediction])
 
   async function startGame(firstMove?: string) {
-    if ((game?.source === 'maia'||game?.source === 'stockfish') && !game.result && !window.confirm(`Vuoi iniziare una nuova partita contro ${engine==='experimental'?'lo Sperimentale':'Maia'} a livello ${elo}? La partita attuale resterà salvata e potrai riprenderla dall’archivio.`)) return
+    if ((game?.source === 'maia'||game?.source === 'stockfish') && !game.result && !window.confirm(`Vuoi iniziare una nuova partita contro ${!seriousMode&&engine==='experimental'?'lo Sperimentale':'Maia'} a livello ${seriousMode?seriousLevel:elo}? La partita attuale resterà salvata e potrai riprenderla dall’archivio.`)) return
     setBusy(true); setError(''); setNotice('')
     try {
-      const next = await api<Game>('/games',{color:firstMove?'w':color==='random'?(Math.random()<.5?'w':'b'):color,elo,engine,move_selection:engine==='maia'?selection:undefined})
-      keepGame(next,true); setTab('play'); setCursor(0)
+      const next = await api<Game>('/games',{color:firstMove?'w':color==='random'?(Math.random()<.5?'w':'b'):color,...(seriousMode?{elo:seriousLevel,serious:true}:{elo,engine,move_selection:engine==='maia'?selection:undefined})})
+      keepGame(next,true); setTab('play'); setCursor(0); setSeriousPick(null)
       if (firstMove) keepGame(await api<Game>(`/games/${next.id}/moves`,{move:firstMove,version:next.version,revision:next.revision,actor:'human',elapsed_seconds:moveTime.elapsed(next)}),true)
-      refreshLater(); if(engine==='maia')maia.load().catch(fail)
+      refreshLater(); if(seriousMode||engine==='maia')maia.load().catch(fail)
     }
     catch (e) {fail(e)} finally {setBusy(false)}
   }
@@ -539,15 +552,15 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
     return <button className="play-from" disabled={busy||!!jobId||botThinking||ended} title={ended?'La partita è già conclusa in questa posizione':'Nuova partita contro Maia da questa posizione: giochi il colore in basso (usa ⇅ per cambiarlo)'}
       onClick={()=>void playFrom(source,ply)}>Gioca da qui col {boardOrientation==='w'?'Bianco':'Nero'}</button>
   }
-  const opponentBar=<PlayerBar key="opponent" lower={flipped} avatar={tab==='train'?'◎':opponent==='w'?'♔':'♚'} name={opponentName} rating={tab!=='train'&&shownGame?.source!=='pgn'&&shownGame?.source!=='stockfish'?String(game?.elo||elo):undefined}
-    detail={tab==='train'?exercise?.theme||'Scegli un esercizio':shownGame?.source==='pgn'?'Partita importata':shownGame?.source==='stockfish'?'Piena forza · cerca la confutazione':`Livello ${game?.elo||elo} · gioco umano`}
+  const opponentBar=<PlayerBar key="opponent" lower={flipped} avatar={tab==='train'?'◎':opponent==='w'?'♔':'♚'} name={opponentName} rating={tab!=='train'&&shownGame?.source!=='pgn'&&shownGame?.source!=='stockfish'?String(game?.elo||(seriousMode?seriousLevel:elo)):undefined}
+    detail={tab==='train'?exercise?.theme||'Scegli un esercizio':shownGame?.source==='pgn'?'Partita importata':shownGame?.source==='stockfish'?'Piena forza · cerca la confutazione':`Livello ${game?.elo||(seriousMode?seriousLevel:elo)} · gioco umano`}
     captured={tab==='train'?[]:balance.captured(opponent)} advantage={balance.advantage(opponent)} time={thinkingTime(opponent)} active={!!shownGame&&!shownGame.result&&sideToMove===opponent}
     aside={tab==='play'&&botThinking&&<span className="thinking" role="status">{opponentName} sta pensando…</span>}/>
   const outcome=tab==='play'&&game&&!browsingHistory?gameOutcome(game):null
   const playerBar=<PlayerBar key="player" lower={!flipped} avatar={orientation==='w'?'♙':'♟'} name={tab==='train'?(attempt?.closed?(attempt.success?'Puzzle risolto':'Soluzione del puzzle'):exercise?.turn==='b'?'Muove il Nero':'Muove il Bianco'):'Tu'}
     detail={tab==='play'?(browsingHistory?`Stai rivedendo la posizione dopo ${playPly} semimosse`:outcome?`Partita conclusa · ${outcome.title}`:game?.result?`Partita conclusa · ${game.result}`:!game&&jobId?'Analisi della partita precedente in corso: potrai iniziare al termine':freshStart&&canMove?'Muovi un pezzo per iniziare col Bianco':canMove?'Tocca a te · trascina un pezzo o usa due clic':game?'Attendi la risposta':'Pronto per iniziare'):tab==='review'?(reviewMove?`Posizione prima di ${reviewMove}`:'Posizione finale'):attempt?.closed?'Esercizio concluso':'Cerca una buona mossa'}
     captured={tab==='train'?[]:balance.captured(orientation)} advantage={balance.advantage(orientation)} time={thinkingTime(orientation)} active={!!shownGame&&!shownGame.result&&sideToMove===orientation}
-    aside={<span className="mode-label">{tab==='play'?'PARTITA LIBERA':tab==='review'?'ANALISI':'ESERCIZIO'}</span>}/>
+    aside={<span className="mode-label">{tab==='play'?((game?game.serious:seriousMode)?'PARTITA SERIA':'PARTITA LIBERA'):tab==='review'?'ANALISI':'ESERCIZIO'}</span>}/>
   return <div className="app-shell">
     <aside className="sidebar">
       <a className="brand" href="#" onClick={e=>{e.preventDefault();navigate('play')}}><span className="brand-mark">♞</span><span>Sparring<span className="brand-light">Mate</span><small>IL TUO SPAZIO DI ALLENAMENTO</small></span></a>
@@ -586,9 +599,9 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
             <strong>Partita attuale: {game.engineLabel??'Maia'} · livello {game.elo}{(game.engine??'maia')==='maia'&&` · scelta ${SELECTIONS[(game.moveSelection as Selection)??FULL_SELECTION]?.label??game.moveSelection}`}</strong>
           </div>}
           {outcome&&<div className={`game-over game-over-${outcome.tone}`} role="status"><strong>{outcome.title}</strong><span>{outcome.detail}</span></div>}
-          {tab==='play'&&game&&<div className="board-actions">{!browsingHistory&&<BlunderAlert game={game}/>}{!game.result&&<button className="primary" title="Nuova partita con livello, colore e motore scelti nel pannello" disabled={busy||!!jobId||botThinking||engine==='experimental'&&!opponents.status?.available} onClick={()=>void startGame()}><span aria-hidden="true">＋</span> Nuova partita</button>}<button title={`Ritorna alla tua ultima scelta e annulla anche la risposta di ${game.source==='stockfish'?'Stockfish':game.engineLabel??'Maia'}.`} disabled={!game.canUndo||busy||!!jobId||browsingHistory} onClick={()=>void undo()}><span aria-hidden="true">↶</span> Annulla ultima mossa</button><button title="Riporta la partita alla posizione iniziale, annullando tutte le mosse (chiede conferma)." disabled={!game.canUndo||busy||!!jobId||browsingHistory} onClick={()=>void undo(true)}><span aria-hidden="true">⟲</span> Ricomincia partita</button>{!game.result&&<button disabled={!canMove||!!moveHint.suggestion?.loading} onClick={()=>void moveHint.request()} title="Prima scelta di Stockfish (blu) e di Maia (rosso) nella posizione attuale"><span aria-hidden="true">💡</span> Suggerisci mossa</button>}{game.source==='maia'&&!game.result&&<StuckButton game={game} ply={game.version} origin="live" disabled={!canMove} onGuide={setGuided} onMarked={setNotice}/>}{(game.source==='maia'||game.source==='stockfish')&&!game.result&&<button className="danger" disabled={busy||!!jobId} onClick={resign}><span aria-hidden="true">⚑</span> Abbandona partita</button>}</div>}
-          {tab==='play'&&game&&<SuggestionBox suggestion={moveHint.suggestion} elo={game.elo}/>}
-          {browsingHistory&&<div className="play-history-notice"><span>Posizione precedente · {playPly} / {game!.moves.length}</span><span className="play-history-actions">{playFromButton(game!,playPly)}<button className="primary" onClick={()=>setPlayPosition(null)}>Torna alla posizione corrente</button></span></div>}
+          {tab==='play'&&game&&<div className="board-actions">{!browsingHistory&&!seriousRunning&&<BlunderAlert game={game}/>}{!game.result&&!seriousRunning&&<button className="primary" title="Nuova partita con livello, colore e motore scelti nel pannello" disabled={busy||!!jobId||botThinking||cannotStart} onClick={()=>void startGame()}><span aria-hidden="true">＋</span> Nuova partita</button>}{!game.serious&&<><button title={`Ritorna alla tua ultima scelta e annulla anche la risposta di ${game.source==='stockfish'?'Stockfish':game.engineLabel??'Maia'}.`} disabled={!game.canUndo||busy||!!jobId||browsingHistory} onClick={()=>void undo()}><span aria-hidden="true">↶</span> Annulla ultima mossa</button><button title="Riporta la partita alla posizione iniziale, annullando tutte le mosse (chiede conferma)." disabled={!game.canUndo||busy||!!jobId||browsingHistory} onClick={()=>void undo(true)}><span aria-hidden="true">⟲</span> Ricomincia partita</button></>}{!game.result&&!seriousRunning&&<button disabled={!canMove||!!moveHint.suggestion?.loading} onClick={()=>void moveHint.request()} title="Prima scelta di Stockfish (blu) e di Maia (rosso) nella posizione attuale"><span aria-hidden="true">💡</span> Suggerisci mossa</button>}{game.source==='maia'&&!game.result&&!seriousRunning&&<StuckButton game={game} ply={game.version} origin="live" disabled={!canMove} onGuide={setGuided} onMarked={setNotice}/>}{(game.source==='maia'||game.source==='stockfish')&&!game.result&&<button className="danger" disabled={busy||!!jobId} onClick={resign}><span aria-hidden="true">⚑</span> Abbandona partita</button>}</div>}
+          {tab==='play'&&game&&!seriousRunning&&<SuggestionBox suggestion={moveHint.suggestion} elo={game.elo}/>}
+          {browsingHistory&&<div className="play-history-notice"><span>Posizione precedente · {playPly} / {game!.moves.length}</span><span className="play-history-actions">{!seriousRunning&&playFromButton(game!,playPly)}<button className="primary" onClick={()=>setPlayPosition(null)}>Torna alla posizione corrente</button></span></div>}
           {tab==='review'&&game&&<div className="review-controls board-toolbar"><button aria-label="Posizione iniziale" onClick={()=>setCursor(0)} disabled={cursor===0}>⏮</button><button aria-label="Mossa precedente" onClick={()=>setCursor(c=>Math.max(0,c-1))} disabled={cursor===0}>◀</button><span className="review-step" title="La scacchiera mostra la posizione prima della mossa indicata">{reviewMove??'Fine'}{game.version>0&&<small>mossa {moveNumber(game,Math.min(cursor,game.version-1))} / {moveNumber(game,game.version-1)}</small>}</span><button aria-label="Mossa successiva" onClick={()=>setCursor(c=>Math.min(game.version,c+1))} disabled={cursor===game.version}>▶</button><button aria-label="Ultima posizione" onClick={()=>setCursor(game.version)} disabled={cursor===game.version}>⏭</button>{playFromButton(game,cursor)}<StuckButton key={game.id+':'+cursor} game={game} ply={cursor} origin="retrospective" disabled={busy||reviewBoard.isGameOver()||reviewBoard.turn()!==game.playerColor} onGuide={id=>{setAlternativeEpisode(id);setTab('alternative')}} onMarked={setNotice}/></div>}
           {tab==='review'&&game&&<div className="analysis-arrow-controls" role="group" aria-label="Frecce di analisi">{([['stockfish','Stockfish · blu'],['maia','Maia · rosso'],['played','Giocata · bianco']] as const).map(([source,label])=><label key={source}><input type="checkbox" checked={arrowSources[source]} onChange={e=>setArrowSources(current=>({...current,[source]:e.target.checked}))}/><span className={'arrow-swatch source-'+source}/>{label}</label>)}<label title="Clicca un pezzo del giocatore che muove: su ogni casa la probabilità che Maia, al livello scelto, giochi quella mossa, colorata secondo Stockfish (verde la migliore, arancio imprecisione, rosso errore)"><input type="checkbox" checked={pieceOdds} onChange={e=>setPieceOdds(e.target.checked)}/>Mosse del pezzo</label>{pieceVerdicts.error&&<span role="alert">{pieceVerdicts.error}</span>}</div>}
           {tab==='train'&&attempt?.success&&!practicing&&<div className="panel" aria-label="Confronto del puzzle">
@@ -601,7 +614,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
             {puzzleComparison.data?.played&&<button onClick={puzzleComparison.toggle}>{puzzleComparison.visible?'Mostra la tua soluzione':'Mostra confronto con frecce'}</button>}
             <p className="footnote">La freccia rossa indica la mossa più probabile al livello della partita, non necessariamente la migliore.</p>
           </div>}
-          {((tab==='play'||tab==='review')&&game||tab==='train'&&exercise)&&<LichessAnalysis key={tab==='train'?exercise!.id:game!.id+':'+tab} fen={boardFen} orientation={orientation} game={tab==='train'?undefined:game} ply={tab==='review'?cursor:playPly}/>}
+          {((tab==='play'||tab==='review')&&game&&!seriousRunning||tab==='train'&&exercise)&&<LichessAnalysis key={tab==='train'?exercise!.id:game!.id+':'+tab} fen={boardFen} orientation={orientation} game={tab==='train'?undefined:game} ply={tab==='review'?cursor:playPly}/>}
         </section>
         <aside className="coach-column">
           {tab==='train'&&exercise&&<PuzzleFeedback fen={exercise.fen} onPlayAfter={playAfterPuzzle(exercise)} onPlayFrom={{label:`Gioca da qui col ${exercise.turn==='w'?'Bianco':'Nero'}`,play:()=>void playFromFen(exercise.fen,exercise.turn,elo,fromTitle('Puzzle dalla partita',exercise.gameNumber,exercise.gameTitle??exercise.theme,Number(exercise.fen.split(' ')[5]??1),exercise.turn))}} canRestart={dueExercises.length>0} comparing={puzzleComparing} practice={practicing?practice!.result:undefined} onPractice={()=>{puzzleMotion.show(null);setPractice({session:session!.id,result:null})}} motionMessage={puzzleMotion.message} attempt={attempt} busy={busy} ready={!!session} hasNext={!!nextPuzzle} onNext={()=>{if(nextPuzzle)void pickExercise(nextPuzzle)}} onRestart={()=>{setCompletedPuzzles([]);if(dueExercises[0])void pickExercise(dueExercises[0])}}/>}
@@ -619,10 +632,12 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
           {tab==='review'&&!game&&<div role="tabpanel" id="review-panel-quality" aria-labelledby="review-tab-quality" hidden={reviewTab!=='quality'} className="panel">Seleziona una partita per rivedere la qualità delle decisioni.</div>}
           {tab==='play'&&<>
             {game?.source==='stockfish'&&<section className="panel refutation-panel" aria-label="Confutazione"><span className="eyebrow">IMPARA DAL TENTATIVO</span><h3>Difendi {refutationOrigin?.gameId===game.id?refutationOrigin.san:'la tua mossa'} contro Stockfish</h3><p className="muted">La partita parte dopo la mossa che l’esercizio ha rifiutato. Stockfish gioca a piena forza: la sua prima risposta è di solito ciò che non avevi visto. Annulla e prova altre difese per capire se il problema si può riparare.</p><small className="footnote">Partita di studio: non crea puzzle e non entra nei Progressi.</small>{refutationOrigin?.gameId===game.id&&<button className="full" disabled={busy} onClick={()=>{const origin=refutationOrigin;if(origin.kind==='study')navigate('study');else if(origin.kind==='puzzle'&&exercise?.id===origin.targetId)setTab('train');else void openTraining(origin.kind,origin.targetId)}}>← Torna {refutationOrigin.kind==='puzzle'?'al puzzle':refutationOrigin.kind==='study'?'allo studio':'all’esercizio'}</button>}</section>}
-            {game&&<MoveHistory key={game.id} game={game} ply={playPly} onPosition={showPlayPosition} onReview={analyze} reviewDisabled={!game.version||busy||botThinking||!!jobId}/>}
+            {game&&<MoveHistory key={game.id} game={game} ply={playPly} onPosition={showPlayPosition} onReview={analyze} reviewDisabled={seriousRunning||!game.version||busy||botThinking||!!jobId}/>}
             <section className="panel play-setup"><span className="eyebrow">IL TUO SPARRING PARTNER</span><h2>{game?'Nuova partita':engine==='experimental'?'Gioca contro lo Sperimentale':'Gioca contro Maia'}</h2><p className="muted">Mosse e imperfezioni ispirate al gioco umano.</p>
+              <div className="segmented" role="group" aria-label="Tipo di partita">{([[false,'Libera'],[true,'Seria']] as const).map(([value,label])=><button key={label} aria-pressed={seriousMode===value} disabled={busy} onClick={()=>setSeriousMode(value)}>{label}</button>)}</div>
+              {seriousMode?<SeriousSetup data={serious} level={seriousLevel} onLevel={setSeriousPick} current={game?.id} disabled={busy||!!jobId} onResume={id=>void openGame(id)}/>:<>
               <p className="next-opponent" aria-live="polite">Prossima partita: <strong>{engine==='experimental'?'Sperimentale':'Maia'}</strong> · livello {elo}. La scelta si applica premendo «{game?'Nuova partita':'Inizia partita'}».</p>
-              {game?.source==='maia'&&!game.result&&(game.engine??'maia')===engine&&game.elo!==elo&&<div className="level-change" role="status"><span>La partita in corso è a livello {game.elo}.</span><button disabled={busy} onClick={()=>void applyLevel()}>Applica {elo} a questa partita</button></div>}
+              {game?.source==='maia'&&!game.serious&&!game.result&&(game.engine??'maia')===engine&&game.elo!==elo&&<div className="level-change" role="status"><span>La partita in corso è a livello {game.elo}.</span><button disabled={busy} onClick={()=>void applyLevel()}>Applica {elo} a questa partita</button></div>}
               {game?.source==='maia'&&(game.engine??'maia')!==engine&&<p className="engine-change-notice" role="status">La partita sulla scacchiera resta contro {game.engineLabel??'Maia'}. Per usare {engine==='experimental'?'lo Sperimentale':'Maia'}, avvia una nuova partita.</p>}
               {game?.engine==='experimental'&&engine==='experimental'&&opponents.status?.available&&game.engineVersion!==opponents.status.version&&<p className="engine-change-notice" role="status">Il servizio usa una versione diversa da questa partita. Avvia una nuova partita per provare il modello disponibile.</p>}
               <OpponentChoice engine={engine} onEngine={choose=>{setEngine(choose);if(choose==='experimental'){const [low,high]=experimentalRange(opponents.status);setElo(e=>Math.min(high,Math.max(low,e)))}}} status={opponents.status} checking={opponents.checking} onRefresh={opponents.refresh} disabled={busy}/>
@@ -631,13 +646,13 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
               <input className="level-range" aria-label={engine==='experimental'?'Livello Sperimentale':'Livello Maia'} type="range" min={eloRange[0]} max={eloRange[1]} step="100" value={elo} onChange={e=>setElo(Number(e.target.value))}/><div className="range-labels"><span>{eloRange[0]}</span><span>{eloRange[1]}</span></div>
               {engine==='maia'&&<><div className="field-label">Scelta delle mosse di Maia</div>
               <div className="segmented selection-choice" role="group" aria-label="Scelta delle mosse di Maia">{(Object.entries(SELECTIONS) as [Selection,typeof SELECTIONS[Selection]][]).map(([value,option])=><button key={value} aria-pressed={selection===value} disabled={busy} onClick={()=>setSelection(value)}>{option.label}</button>)}</div>
-              <small className="footnote">{selectionHelp[selection]}</small></>}
+              <small className="footnote">{selectionHelp[selection]}</small></>}</>}
               <div className="field-label">Il tuo colore</div>
               <div className="segmented color-choice" role="group" aria-label="Il tuo colore">{([['w','♔','Bianco'],['b','♚','Nero'],['random','⚄','Casuale']] as const).map(([value,icon,label])=><button key={value} aria-pressed={color===value} onClick={()=>setColor(value)}><span aria-hidden="true">{icon}</span>{label}</button>)}</div>
-              <button className="primary full big" onClick={()=>void startGame()} disabled={busy||!!jobId||botThinking||engine==='experimental'&&!opponents.status?.available}>{game?'Nuova partita':'Inizia partita'} →</button>
+              <button className="primary full big" onClick={()=>void startGame()} disabled={busy||!!jobId||botThinking||cannotStart}>{seriousMode?'Inizia partita seria':game?'Nuova partita':'Inizia partita'} →</button>
               <small className="footnote">Il livello guida il modello; non equivale a un rating agonistico certificato.</small>
               {!game&&<p className="tutor-tip"><strong>Il tutor osserva.</strong> Alla fine rivedremo le decisioni più interessanti e creeremo esercizi dalle tue posizioni.</p>}
-              <div className="engine-status"><span className={(engine==='experimental'?opponents.status?.available:maiaStatus==='Maia pronto')?'status-dot':'status-dot waiting'}/>{engine==='experimental'?(opponents.status?.available?'Sperimentale disponibile':'Sperimentale non disponibile'):maiaStatus}<small>{stockfish}</small></div>
+              <div className="engine-status"><span className={(!seriousMode&&engine==='experimental'?opponents.status?.available:maiaStatus==='Maia pronto')?'status-dot':'status-dot waiting'}/>{!seriousMode&&engine==='experimental'?(opponents.status?.available?'Sperimentale disponibile':'Sperimentale non disponibile'):maiaStatus}<small>{stockfish}</small></div>
             </section>
             {game&&<PgnExport game={game}/>}
           </>}

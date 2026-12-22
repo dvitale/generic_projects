@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {api} from './api'
 import FloatingPanel from './FloatingPanel'
 import {LineReplay,type Explanation} from './MistakeExplanation'
@@ -20,7 +20,7 @@ function lastPlayerPly(game:Game){
 export default function BlunderAlert({game}:{game:Game}){
   const ply=lastPlayerPly(game)
   const key=ply===null?'':`${game.id}:${game.initialFen}:${game.moves.slice(0,ply+1).join(' ')}`
-  const [, setTick]=useState(0),[open,setOpen]=useState(false)
+  const [, setTick]=useState(0),[open,setOpen]=useState(false),toggle=useRef<HTMLButtonElement>(null)
   useEffect(()=>{
     setOpen(false)
     if(!key||checks.has(key))return
@@ -40,8 +40,8 @@ export default function BlunderAlert({game}:{game:Game}){
   const e=check.explanation,[number,turn]=[e.fen.split(' ')[5],e.fen.split(' ')[1]]
   const move=`${number}${turn==='w'?'.':'…'} ${check.san}`
   return <>
-    <button className="blunder-button" aria-expanded={open} onClick={()=>{if(!open)void see();setOpen(!open)}}><span aria-hidden="true">⚠</span> Perché è un blunder</button>
-    {open&&<FloatingPanel title="Perché è un blunder" onClose={()=>setOpen(false)}>
+    <button ref={toggle} className="blunder-button" aria-expanded={open} onClick={()=>{if(!open)void see();setOpen(!open)}}><span aria-hidden="true">⚠</span> Perché è un blunder</button>
+    {open&&<FloatingPanel anchor={toggle} title="Perché è un blunder" onClose={()=>setOpen(false)}>
       <div className="blunder-explanation">
         <p><strong>{move}</strong> · valutazione da <strong>{check.before}</strong> a <strong>{check.after}</strong> (perdi {(check.loss/100).toFixed(2).replace('.',',')})</p>
         <span className="insight-badge">{e.title}</span>

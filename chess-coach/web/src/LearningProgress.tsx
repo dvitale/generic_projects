@@ -17,7 +17,7 @@ export default function LearningProgress({onPractice}:{onPractice:()=>void}){
   return <>
     <section className="panel learning-progress"><span className="eyebrow">NELLE PARTITE E NEI DRILL</span><h2>Qualità delle decisioni nel tempo</h2>
       {error&&<p role="alert">{error}</p>}{!data&&!error&&<p>Caricamento…</p>}
-      {data?.groups.map(g=><details key={g.kind} open={g.kind==='games'}><summary>{g.kind==='games'?'Partite':'Drill'} · ultime {g.recent.games} analizzate</summary>
+      {data?.groups.filter(g=>g.kind!=='serious'||g.recent.games>0).map(g=><details key={g.kind} open={g.kind==='games'}><summary>{g.kind==='games'?'Partite':g.kind==='serious'?'Partite serie':'Drill'} · ultime {g.recent.games} analizzate</summary>
         {g.recent.decisions?<><QualityNumbers data={g.recent}/><Trend recent={g.recent} previous={g.previous}/></>:<p>Nessuna decisione analizzata in questo gruppo.</p>}
       </details>)}
       <InfoNote summary="Soglie e limiti"><p>{qualityMethod}</p><p>Confronto descrittivo fra blocchi fino a 10 partite, ordinati per data di archiviazione. Avversari, posizioni e difficoltà possono cambiare: il confronto non dimostra da solo un miglioramento.</p></InfoNote>

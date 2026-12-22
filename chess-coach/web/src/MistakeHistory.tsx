@@ -1,5 +1,5 @@
 import InfoNote from './InfoNote'
-import {useEffect,useState} from 'react'
+import {useEffect,useRef,useState} from 'react'
 import {api} from './api'
 import type {Evaluation} from './types'
 import {moverOf,objectiveScore} from './evalText'
@@ -16,7 +16,7 @@ function MistakeRow({mistake:m,path,onPlay}:{mistake:Mistake;path:string;onPlay?
   const [response,setResponse]=useState<Explanation|null>(null)
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
-  const [expanded,setExpanded]=useState(false)
+  const [expanded,setExpanded]=useState(false),toggle=useRef<HTMLButtonElement>(null)
   async function explain(){
     if(response){setExpanded(v=>!v);return}
     if(busy)return
@@ -29,7 +29,7 @@ function MistakeRow({mistake:m,path,onPlay}:{mistake:Mistake;path:string;onPlay?
   const mover=moverOf(m.fen),motif=m.insight?.explanation?.title
   return <li className="mistake-row">
     <div className="mistake-heading"><strong>{m.san}</strong><span>{m.lossCp===null?`${objectiveScore(m.reference,mover)} → ${objectiveScore(m.actual,mover)}`:`Calo ${(m.lossCp/100).toFixed(2)} punti`}</span>
-      <button disabled={busy} aria-expanded={expanded} onClick={()=>void explain()}>{busy?'Sto preparando…':expanded?'Nascondi spiegazione':'Spiega motivo'}</button>
+      <button ref={toggle} disabled={busy} aria-expanded={expanded} onClick={()=>void explain()}>{busy?'Sto preparando…':expanded?'Nascondi spiegazione':'Spiega motivo'}</button>
       {onPlay&&<button className="play-refutation" onClick={()=>onPlay(m)} aria-label={`Gioca ${m.san} contro Stockfish`} title="Nuova partita da questa posizione, dopo la tua mossa: Stockfish a piena forza cerca la confutazione"><span aria-hidden="true">⚔</span></button>}</div>
     <details className="mistake-details"><summary>{motif??'Dettagli'} · {new Date(m.createdAt).toLocaleString('it-IT',{dateStyle:'short',timeStyle:'short'})}</summary>
       <small>Migliore alternativa: {objectiveScore(m.reference,mover)} → tua scelta: {objectiveScore(m.actual,mover)}</small>
@@ -37,7 +37,7 @@ function MistakeRow({mistake:m,path,onPlay}:{mistake:Mistake;path:string;onPlay?
       <ChessInsights insight={m.insight} compact/>
     </details>
     {error&&<p role="alert" className="error-text">{error}</p>}
-    {expanded&&response&&<FloatingPanel title={`Perché ${m.san} non va`} onClose={()=>setExpanded(false)}><div className="mistake-explanation"><div className="mistake-position"><MiniBoard fen={m.fen} orientation={mover}/><small>La spiegazione parla di questa posizione, quella in cui hai provato <strong>{m.san}</strong>: la scacchiera grande può mostrare un’altra mossa.</small></div><strong>Che cosa cambia rispetto all’alternativa</strong>
+    {expanded&&response&&<FloatingPanel anchor={toggle} title={`Perché ${m.san} non va`} onClose={()=>setExpanded(false)}><div className="mistake-explanation"><div className="mistake-position"><MiniBoard fen={m.fen} orientation={mover}/><small>La spiegazione parla di questa posizione, quella in cui hai provato <strong>{m.san}</strong>: la scacchiera grande può mostrare un’altra mossa.</small></div><strong>Che cosa cambia rispetto all’alternativa</strong>
       {response.explanation.sharedIdea&&<p><strong>Perché possono sembrare simili. </strong>{response.explanation.sharedIdea}</p>}
       {response.explanation.difference&&<p className="hint"><strong>Il dettaglio decisivo. </strong>{response.explanation.difference}</p>}
       <p>{response.explanation.reason}</p>

@@ -1,4 +1,4 @@
-import {useEffect,useRef,useState,type ReactNode} from 'react'
+import {useEffect,useRef,useState,type ReactNode,type RefObject} from 'react'
 import {createPortal} from 'react-dom'
 
 interface Frame {x:number;y:number;w:number;h:number}
@@ -14,12 +14,24 @@ function initial():Frame{
   return clamp({x:innerWidth-w-16,y:72,w,h:innerHeight-96})
 }
 
+/** The same column, but below or above the button that opened the window: that button also closes it. */
+function clear(f:Frame,anchor?:HTMLElement|null):Frame{
+  const r=anchor?.getBoundingClientRect()
+  if(!r||r.right<=f.x||r.left>=f.x+f.w||r.bottom<=f.y||r.top>=f.y+f.h)return f
+  const below=innerHeight-r.bottom-16,above=r.top-16
+  if(Math.max(below,above)<220)return f
+  const h=Math.min(f.h,Math.max(below,above))
+  return {...f,h,y:below>=above?r.bottom+8:r.top-8-h}
+}
+
 /** Non-modal window fixed in the viewport: it stays beside the board while the page scrolls. */
-export default function FloatingPanel({title,onClose,children}:{title:string;onClose:()=>void;children:ReactNode}){
-  const [frame,setFrame]=useState(initial)
+export default function FloatingPanel({title,onClose,anchor,children}:{title:string;onClose:()=>void;anchor?:RefObject<HTMLElement|null>;children:ReactNode}){
+  const [frame,setFrame]=useState(()=>clear(initial(),anchor?.current))
+  const placed=useRef(frame)
   const panel=useRef<HTMLElement>(null)
   const drag=useRef<{dx:number;dy:number}|null>(null)
-  useEffect(()=>{try{localStorage.setItem(KEY,JSON.stringify(frame))}catch{/* storage unavailable */}},[frame])
+  // Only a window moved or resized by the user is remembered, not the place chosen for one button.
+  useEffect(()=>{if(frame!==placed.current)try{localStorage.setItem(KEY,JSON.stringify(frame))}catch{/* storage unavailable */}},[frame])
   useEffect(()=>{
     const key=(e:KeyboardEvent)=>{if(e.key==='Escape')onClose()}
     const fit=()=>setFrame(f=>clamp(f))

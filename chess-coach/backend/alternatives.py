@@ -22,7 +22,7 @@ import chess
 from fastapi import HTTPException
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import diagnosis, explain, learning, pgn_import, training_schedule, tutor
+from . import diagnosis, explain, learning, pgn_import, serious, training_schedule, tutor
 from .engine import evaluator, expected, objective
 from .insights import material
 
@@ -712,6 +712,7 @@ def install(app, database, now, find_game, playable, make_move, puzzles_path):
         with database() as con:
             con.execute('BEGIN IMMEDIATE')
             game = find_game(con, body.game_id)
+            serious.refuse_help(game)
             moves = json.loads(game['moves'])
             if body.ply > len(moves):
                 raise HTTPException(422, 'Posizione non presente nella partita')

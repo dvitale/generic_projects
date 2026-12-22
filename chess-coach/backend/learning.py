@@ -76,8 +76,9 @@ def records(con):
 def progress(con):
     groups = []
     all_records = list(records(con))
-    for kind in ('games','drills'):
-        selected = [(r, ds) for r, ds in all_records if (r['source']=='drill') == (kind=='drills')]
+    for kind in ('games','drills','serious'):
+        # Serious games are played without help: mixed with the free ones, neither trend would mean much.
+        selected = [(r, ds) for r, ds in all_records if ('serious' if r['serious'] else 'drills' if r['source']=='drill' else 'games') == kind]
         windows = []
         for offset in (0,10):
             batch = selected[offset:offset+10]

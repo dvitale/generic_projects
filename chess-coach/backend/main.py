@@ -38,7 +38,7 @@ from . import live_eval
 from . import puzzle_history
 from . import stubborn
 from . import opening_lines
-from . import conversion, safety
+from . import conversion, safety, serious
 from . import gaps
 from . import candidates, notes
 from . import auth
@@ -153,6 +153,7 @@ def init_db():
         alternatives.init_schema(con)
         visualization.init_schema(con)
         safety.init_schema(con)
+        serious.init_schema(con)
         lessons.init_schema(con)
         lessons.init_walk_schema(con)
         candidates.init_schema(con)
@@ -230,6 +231,8 @@ class NewGame(BaseModel):
     engine_version: str | None = Field(default=None, max_length=80)
     # How the browser picks Maia's move from its distribution; ignored for the experimental engine.
     move_selection: str = opponents.SELECTION
+    # No help while it lasts, and a result that counts for the proposed level.
+    serious: bool = False
 
 
 class MoveInput(BaseModel):
@@ -397,7 +400,7 @@ def game_view(row):
             drill |= opening_lines.ideas(session["template_id"].removeprefix("line:"))
     return {"id": row["id"], "number": row["number"], "fen": board.fen(), "initialFen": row["initial_fen"],
             "moves": moves, "version": len(moves), "revision": row['revision'], "playerColor": row["player_color"],
-            "canUndo": not row['termination'] and row['source'] in PLAYABLE and undo_ply(row, session) is not None,
+            "serious": bool(row['serious']), "canUndo": not row['serious'] and not row['termination'] and row['source'] in PLAYABLE and undo_ply(row, session) is not None,
             "termination": row['termination'], "resignOffer": resign_pending(row, moves),
             "rating": json.loads(rating['response']) if rating else None, "analysisJobId": analysis_job,
             "elo": row["elo"], "title": row["title"], "pgn": str(pgn), "opening": openings.classify(row['initial_fen'], moves),
@@ -434,6 +437,8 @@ def new_game(body: NewGame):
         board.push(move)
     if board.is_game_over(claim_draw=True):
         raise HTTPException(422, 'La mossa conclude già la partita: non c’è nulla da confutare')
+    if body.serious and (body.opponent != 'maia' or body.engine != opponents.MAIA or body.fen != chess.STARTING_FEN):
+        raise HTTPException(422, 'La partita seria si gioca contro Maia dalla posizione iniziale')
     engine = version = selection = None
     if body.opponent == 'maia':
         engine, version, selection = body.engine, body.engine_version, opponents.SELECTION
@@ -441,7 +446,7 @@ def new_game(body: NewGame):
             if body.move_selection not in opponents.MAIA_SELECTIONS:
                 raise HTTPException(422, 'Modalità di scelta delle mosse non prevista')
             # Maia runs on the server: the server, not the page, names the model that will answer.
-            version, selection = maia_api.MODEL_VERSION, body.move_selection
+            version, selection = maia_api.MODEL_VERSION, serious.SELECTION if body.serious else body.move_selection
         if engine == opponents.EXPERIMENTAL:
             state = opponents.status(ENV_PATH)
             if not state['enabled']:
@@ -453,12 +458,16 @@ def new_game(body: NewGame):
                 raise HTTPException(422, f'Il motore sperimentale accetta livelli fra {low} e {high}')
             # Fixed for the whole game: a later checkpoint never answers this game silently.
             version = state['version']
-    default_title = 'Contro Stockfish' if body.opponent == 'stockfish' else f"Allenamento con {opponents.ENGINES[body.engine]} {body.elo}"
+    default_title = 'Contro Stockfish' if body.opponent == 'stockfish' else f"Partita seria con Maia {body.elo}" if body.serious else f"Allenamento con {opponents.ENGINES[body.engine]} {body.elo}"
     game_id = str(uuid.uuid4())
     with database() as con:
-        con.execute("INSERT INTO games(id,initial_fen,moves,player_color,elo,title,created_at,analysis,analysis_version,source,engine,engine_version,move_selection) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        con.execute('BEGIN IMMEDIATE')
+        # Leaving a lost game for a new one would hide the defeat from the results.
+        if body.serious and (current := serious.open_game(con)):
+            raise HTTPException(409, f"Hai già una partita seria in corso (#{current['number']}): finiscila o abbandonala prima di iniziarne un’altra")
+        con.execute("INSERT INTO games(id,initial_fen,moves,player_color,elo,title,created_at,analysis,analysis_version,source,engine,engine_version,move_selection,serious) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     (game_id, body.fen, json.dumps(body.moves), body.color, body.elo, body.title or default_title, now(), None, None, body.opponent,
-                     engine, version, selection))
+                     engine, version, selection, int(body.serious)))
         return game_view(find_game(con, game_id))
 
 
@@ -622,7 +631,8 @@ def resign_pending(row, moves):
 def bot_resigns(row, moves, sources=('maia',)):
     """Whether the bot, about to move after `moves`, should offer to resign instead (Maia and experimental games)."""
     threshold, turns, min_ply = resign_rule(row['elo'])
-    if row['source'] not in sources or row['termination'] or len(moves) < min_ply:
+    # A serious game is won on the board: converting the advantage is part of it.
+    if row['serious'] or row['source'] not in sources or row['termination'] or len(moves) < min_ply:
         return False
     declined = row['resign_declined']
     if declined is not None and declined <= len(moves) < declined + RESIGN_RETRY_PLIES:
@@ -811,6 +821,8 @@ def change_level(game_id: str, body: LevelInput):
             raise HTTPException(409, 'Il livello si cambia solo durante una partita in corso contro Maia o lo Sperimentale')
         if row['revision'] != body.revision:
             raise HTTPException(409, 'La partita è cambiata: ricaricala prima di cambiare livello')
+        if row['serious']:
+            raise HTTPException(409, 'In una partita seria il livello resta quello iniziale')
         if row['engine'] == opponents.EXPERIMENTAL:
             low, high = opponents.status(ENV_PATH).get('ratingBounds') or (600, 2600)
             if not low <= body.elo <= high:
@@ -871,6 +883,7 @@ def suggestion_position(con, game_id, body):
     row = find_game(con, game_id)
     if row['source'] not in PLAYABLE or row['termination']:
         raise HTTPException(409, 'Suggerimenti disponibili solo durante una partita in corso')
+    serious.refuse_help(row)
     moves = json.loads(row['moves'])
     if len(moves) != body.version or row['revision'] != body.revision:
         raise HTTPException(409, 'La posizione è cambiata: ricarica la partita')
@@ -902,6 +915,7 @@ def position_evaluation(game_id: str, ply: int):
     moves = json.loads(row['moves'])
     if not 0 <= ply <= len(moves):
         raise HTTPException(404, 'Posizione non presente nella partita')
+    serious.refuse_help(row)
     return {'ply': ply, 'evaluation': live_eval.quick(reconstruct(row['initial_fen'], moves[:ply]).fen())}
 
 
@@ -913,6 +927,7 @@ def blunder_check(game_id: str, ply: int):
     moves = json.loads(row['moves'])
     if not 0 <= ply < len(moves):
         raise HTTPException(404, 'Mossa non presente nella partita')
+    serious.refuse_help(row)
     board = reconstruct(row['initial_fen'], moves[:ply])
     if board.turn != (row['player_color'] == 'w'):
         raise HTTPException(422, 'La mossa non è tua')
@@ -956,6 +971,8 @@ def rewind_game(game_id, body, target, conflict):
         row = find_game(con, game_id)
         if row['termination'] or row['source'] not in PLAYABLE:
             raise HTTPException(409, 'Questa partita è disponibile solo in revisione')
+        if row['serious']:
+            raise HTTPException(409, 'In una partita seria le mosse non si annullano')
         moves = json.loads(row['moves'])
         session = con.execute('SELECT * FROM drill_sessions WHERE game_id=?', (game_id,)).fetchone()
         ply = target(row, session)
@@ -1158,6 +1175,7 @@ def analyze_game(job_id, snapshot):
 def request_analysis(game_id: str):
     with database() as con:
         row = dict(find_game(con, game_id))
+    serious.refuse_help(row)
     return queue_analysis(row)
 
 
@@ -1945,6 +1963,7 @@ piece_moves.install(app)
 position_analysis.install(app)
 visualization.install(app, database, now)
 safety.install(app, database, now)
+serious.install(app, database, game_result)
 lessons.install(app, database, now)
 def candidate_verdict(exercise_id, board, move):
     success, _, _, actual, _ = judge_try(exercise_id, board, move)

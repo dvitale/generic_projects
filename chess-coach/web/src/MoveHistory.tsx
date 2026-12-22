@@ -25,9 +25,10 @@ export default function MoveHistory({game,ply,onPosition,onReview,reviewDisabled
     else if(item.bottom>box.bottom)container.scrollTop+=item.bottom-box.bottom
   },[ply,game.version])
   const last=game.moves.length
-  const book=game.opening?.bookPlies??0
+  const book=game.serious&&!game.result?0:game.opening?.bookPlies??0
   // Like Review: the name of the deepest named position up to the one shown, and where the theory ends.
-  const named=game.opening?.positions?.filter(p=>p.ply<=ply).at(-1)
+  // Theory is a hint on the move just played: a running serious game does not show it.
+  const named=game.serious&&!game.result?undefined:game.opening?.positions?.filter(p=>p.ply<=ply).at(-1)
   const bookRow=rows.find(r=>r.w?.ply===book||r.b?.ply===book),bookMove=bookRow&&`${bookRow.number}${bookRow.w?.ply===book?'.':'…'} ${(bookRow.w?.ply===book?bookRow.w:bookRow.b)!.san}`
   const classes=new Map((game.analysis?.moves??[]).filter(d=>game.moves[d.ply]===d.played).map(d=>[d.ply+1,classifyMove(d)]))
   return <section className="panel move-history" aria-label="Mosse della partita" onKeyDown={event=>{

@@ -49,13 +49,16 @@ test('The mistake explanation stays beside the board while the page scrolls and 
   const board=(await page.locator('.board-column').boundingBox())!,before=(await panel.boundingBox())!
   // Next to the board, not on top of it.
   expect(before.x).toBeGreaterThanOrEqual(board.x+board.width-1)
+  // Nor on the button that opened it, which also closes it.
+  const toggle=(await page.getByRole('button',{name:'Nascondi spiegazione'}).boundingBox())!
+  expect(before.y+before.height<=toggle.y||before.y>=toggle.y+toggle.height).toBe(true)
   await page.mouse.wheel(0,600)
   expect((await panel.boundingBox())!.y).toBe(before.y)
   const head=page.locator('.floating-head')
   const h=(await head.boundingBox())!
-  await page.mouse.move(h.x+40,h.y+h.height/2);await page.mouse.down();await page.mouse.move(h.x-160,h.y+h.height/2-50,{steps:5});await page.mouse.up()
+  await page.mouse.move(h.x+40,h.y+h.height/2);await page.mouse.down();await page.mouse.move(h.x-160,h.y+h.height/2+50,{steps:5});await page.mouse.up()
   const moved=(await panel.boundingBox())!
-  expect(Math.round(moved.x)).toBe(Math.round(before.x-200));expect(Math.round(moved.y)).toBe(Math.round(before.y-50))
+  expect(Math.round(moved.x)).toBe(Math.round(before.x-200));expect(Math.round(moved.y)).toBe(Math.round(before.y+50))
   await page.screenshot({path:'test-results/floating-explanation.png'})
   await page.keyboard.press('Escape');await expect(panel).toHaveCount(0)
   // The position is remembered for the next explanation.
