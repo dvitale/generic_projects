@@ -13,6 +13,7 @@ test('The login screen guards the app and logout returns to it',async({page})=>{
   await page.goto('/')
   await expect(page.getByRole('heading',{name:'Accedi'})).toBeVisible()
   await expect(page.getByRole('navigation',{name:'Navigazione principale'})).toHaveCount(0)
+  await expect.poll(()=>page.getByRole('img',{name:/di fronte a Maia/}).evaluate((i:HTMLImageElement)=>i.naturalWidth)).toBeGreaterThan(0)
   await page.getByLabel('Nome utente').fill('dante')
   await page.getByLabel('Password').fill('sbagliata')
   await page.getByRole('button',{name:'Entra'}).click()

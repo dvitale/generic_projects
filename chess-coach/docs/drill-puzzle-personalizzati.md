@@ -42,6 +42,7 @@ Maia3 è basato su Transformer/Chessformer. Il riferimento iniziale a una CNN ri
 
 - Catalogo: nove famiglie di aperture con 92 linee e il finale re e torre contro re. Dall'11 novembre 2026 le aperture hanno anche il ripasso delle mosse di teoria (`backend/opening_lines.py`, vedi [aperture.md](aperture.md#drill-delle-aperture-e-ripasso-delle-linee)). I vecchi drill `italiana`, `siciliana`, `caro-kann` e `gambetto-donna` restano avviabili per identificativo (piani del tutor), ma non compaiono più nel catalogo.
 - Posizioni personali ricavate dagli esercizi creati nelle revisioni. Il colore coincide con chi doveva decidere nella partita originale.
+- **Converti il vantaggio**: partite contro Maia vincenti e non vinte, rigiocate fino in fondo (`convert:<id partita>`, vedi [converti-vantaggio.md](converti-vantaggio.md)).
 - **Fine della teoria**: fino a tre drill dall'ultima posizione di teoria della partita più recente di un'apertura del tuo repertorio, prima quelle da curare e poi le più giocate; colore e mosse precedenti sono quelli della tua partita (`opening:<id partita>`, vedi `docs/aperture.md`).
 - Il catalogo si apre sempre per primo, con le Aperture in cima, poi le posizioni critiche e i finali; un drill o un ripasso in corso si riprende da **Riprendi il drill** o **Riprendi il ripasso**.
 - Livello Maia, colore dove applicabile e durata da 3 a 20 decisioni del giocatore (10 predefinite, come su Maia Chess) o senza limite (`target` 0).

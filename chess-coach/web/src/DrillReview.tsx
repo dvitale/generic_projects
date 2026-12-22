@@ -4,6 +4,7 @@ import Board from './Board'
 import RatingPanel from './RatingPanel'
 import InfoNote from './InfoNote'
 import {api} from './api'
+import {conversionVerdict} from './Conversions'
 import {useBoardOrientation} from './boardFlip'
 import {evaluationSeries,evaluationText,type EvaluationPoint} from './evaluationSeries'
 import {gameAccuracy,winPercent} from './accuracy'
@@ -54,7 +55,7 @@ export default function DrillReview({game,onGame,onReview,onAgain,onNext}:{game:
   const sound=mine.length?Math.round(100*(count.best+count.good)/mine.length):null
   const moments=mine.filter(d=>critical.includes(classifyMove(d))).sort((a,b)=>a.ply-b.ply).slice(0,5)
   const first=drillPoints[0],last=drillPoints.at(-1)
-  const feedback=accuracy===null?null:accuracy>=90?'Ottima prova: hai giocato con grande precisione.':accuracy>=70?'Buona prova: la maggior parte delle tue mosse era solida.':'Questa apertura va allenata ancora.'
+  const feedback=drill.conversion?conversionVerdict[drill.conversion]:accuracy===null?null:accuracy>=90?'Ottima prova: hai giocato con grande precisione.':accuracy>=70?'Buona prova: la maggior parte delle tue mosse era solida.':'Questa apertura va allenata ancora.'
   const serious=count.blunder+count.missedMate
   const exit=openingStatus(game,game.version)
   const exitPly=exit&&!exit.inBook?exit.exitPly:null
@@ -73,7 +74,7 @@ export default function DrillReview({game,onGame,onReview,onAgain,onNext}:{game:
         <div className="review-controls"><button aria-label="Inizio del drill" onClick={()=>{setPlaying(false);setPly(start)}} disabled={ply<=start}>⏮</button><button aria-label="Mossa precedente" onClick={()=>{setPlaying(false);setPly(p=>Math.max(start,p-1))}} disabled={ply<=start}>◀</button>
           <button aria-label={playing?'Pausa':'Riproduci'} onClick={()=>{if(!playing&&ply>=game.version)setPly(start);setPlaying(p=>!p)}}>{playing?'⏸':'▶ Riproduci'}</button>
           <button aria-label="Mossa successiva" onClick={()=>{setPlaying(false);setPly(p=>Math.min(game.version,p+1))}} disabled={ply>=game.version}>▶</button><button aria-label="Fine del drill" onClick={()=>{setPlaying(false);setPly(game.version)}} disabled={ply>=game.version}>⏭</button></div>
-        <p className="footnote">{ply<=start?'Fine della linea: da qui il drill.':`Dopo la semimossa ${ply-start} del drill.`}</p>
+        <p className="footnote">{ply<=start?drill.conversion?'Da qui dovevi convertire il vantaggio.':'Fine della linea: da qui il drill.':`Dopo la semimossa ${ply-start} del drill.`}</p>
       </section>
       <section className="panel drill-review-body">
         {ready&&<>
@@ -89,7 +90,7 @@ export default function DrillReview({game,onGame,onReview,onAgain,onNext}:{game:
       </section>
       <div className="drill-review-side">
         {ready&&<RatingPanel game={game} disabled={false} auto onRated={rating=>onGame({...game,rating})}/>}
-        <section className="panel"><button className="primary full" onClick={onAgain}>Rigioca la stessa linea →</button><button className="full" onClick={onNext}>Prossimo drill</button><button className="full" onClick={onReview}>Rivedi nel dettaglio →</button>
+        <section className="panel"><button className="primary full" onClick={onAgain}>{drill.conversion?'Rigioca la posizione':'Rigioca la stessa linea'} →</button><button className="full" onClick={onNext}>Prossimo drill</button><button className="full" onClick={onReview}>Rivedi nel dettaglio →</button>
           <InfoNote summary="Come si legge">Precisione e classi sono quelle di Rivedi, calcolate solo sulle tue mosse dopo la linea, senza le mosse obbligate e quelle giocate dopo un suggerimento. Su Maia Chess un errore grave è una perdita di almeno 10 punti di probabilità di vittoria; qui valgono le soglie del resto dell’app (imprecisione da 0,80, errore da 1,80, errore grave da 3,00). Il confronto con Maia dice a quale livello le tue mosse somigliano di più, non quanto sei forte.</InfoNote></section>
       </div>
     </div>

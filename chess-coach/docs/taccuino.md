@@ -26,5 +26,5 @@ Tabella `notebook_notes` (`day`, `phrase`, `example`, `fen`, `exercise_id`, `cre
 
 ```bash
 .venv/bin/python -m pytest tests/test_candidates.py -q
-cd web && npm run build && npx playwright test tests/puzzle-candidates.spec.ts
+cd web && npm run build && npx playwright test tests/puzzle-flow.spec.ts
 ```

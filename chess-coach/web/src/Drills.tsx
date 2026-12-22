@@ -12,6 +12,7 @@ import MiniBoard from './MiniBoard'
 import {useMoveSuggestion,SuggestionBox} from './MoveSuggestion'
 import {OpeningFamilies,LineReview,LinePlan,type LineSession,type LineStart} from './OpeningLines'
 import DrillReview from './DrillReview'
+import Conversions,{conversionVerdict} from './Conversions'
 import OpeningStatus from './OpeningStatus'
 
 interface Template { id:string; name:string; kind:string; theme:string; goal:string; reason:string; color:Color|null; fen?:string; source?:string }
@@ -91,10 +92,10 @@ export default function Drills({onReview,startTemplateId,onStarted,startLineId,o
   }
   return <div>
     {error&&<div className="alert" role="alert">{error}<button onClick={()=>{setError('');setRetry(n=>n+1)}}>Riprova</button></div>}
-    <PanelTabs id="drills" label="Pannelli dei drill" value={view} onChange={setView} items={[{id:'catalog',label:'Scegli un drill'},{id:'session',label:'Sessione'},{id:'lines',label:'Ripasso linea'}]}/>
+    <PanelTabs id="drills" label="Pannelli dei drill" value={view} onChange={setView} items={[{id:'catalog',label:'Scegli un drill'},{id:'convert',label:'Converti il vantaggio'},{id:'session',label:'Sessione'},{id:'lines',label:'Ripasso linea'}]}/>
     <div role="tabpanel" id="drills-panel-session" aria-labelledby="drills-tab-session" hidden={view!=='session'}>
     {!game&&<section className="panel"><p>Scegli un drill per iniziare una sessione.</p><button onClick={()=>setView('catalog')}>Scegli un drill</button></section>}
-    {game?.drill&&reviewOpen&&game.drill.complete&&<DrillReview key={game.id} game={game} onGame={g=>setGame(g)} onReview={()=>onReview(game)} onNext={()=>{setReviewOpen(false);setView('catalog')}}
+    {game?.drill&&reviewOpen&&game.drill.complete&&<DrillReview key={game.id} game={game} onGame={g=>setGame(g)} onReview={()=>onReview(game)} onNext={()=>{setReviewOpen(false);setView(game.drill?.conversion?'convert':'catalog')}}
       onAgain={()=>{const again=game.drill?.templateId;if(again)void start(again,{color:game.playerColor,elo:game.elo,target})}}/>}
     {game?.drill&&!(reviewOpen&&game.drill.complete)&&<div className="training-layout">
       <section className="board-column"><div className="player-row"><span className="avatar">♞</span><div className="player-info"><strong>{game.drill.name}</strong><small>Maia {game.elo} · {thinking?'Maia sta pensando…':game.drill.complete?'Sessione completata':game.turn===game.playerColor?'Tocca a te':'Attendi Maia'}</small></div></div>
@@ -104,10 +105,12 @@ export default function Drills({onReview,startTemplateId,onStarted,startLineId,o
         <LichessAnalysis key={game.id} fen={game.fen} orientation={game.playerColor} game={game}/>
       </section>
       <aside className="coach-column"><section className="panel"><span className="eyebrow">PRATICA DI UNA SEQUENZA</span><h2>{game.drill.theme}</h2><p>{game.drill.goal}</p><LinePlan plan={game.drill.plan} idea={game.drill.idea} open/><OpeningStatus game={game} ply={game.version} engine={game.engineLabel??'Maia'}/><p className="drill-count">{game.drill.target?`${game.drill.decisions} / ${game.drill.target} decisioni`:`${game.drill.decisions} decisioni · senza limite`}</p>{game.drill.target>0&&<progress value={game.drill.decisions} max={game.drill.target}/>}
-      {game.drill.complete?<div className="drill-target" role="status"><p><strong>{game.result?'Partita conclusa.':`Traguardo raggiunto (${game.drill.decisions}/${game.drill.target} mosse).`}</strong> {game.result?'Guarda la valutazione del drill.':'Prolunga il drill o termina con la valutazione.'}</p>
+      {game.drill.complete?<div className="drill-target" role="status"><p><strong>{game.result?'Partita conclusa.':`Traguardo raggiunto (${game.drill.decisions}/${game.drill.target} mosse).`}</strong> {game.drill.conversion?`${conversionVerdict[game.drill.conversion]} `:''}{game.result?'Guarda la valutazione del drill.':'Prolunga il drill o termina con la valutazione.'}</p>
         <button className="primary full" disabled={busy} onClick={()=>setReviewOpen(true)}>Termina e valuta →</button>{!game.result&&<button className="full" disabled={busy} onClick={()=>void setDrillTarget(0,false)}>Prolunga il drill</button>}</div>
       :game.drill.decisions>0&&<button className="full" disabled={busy||thinking||game.turn!==game.playerColor} onClick={()=>void setDrillTarget(game.drill!.decisions,true)} title="Chiude il drill qui e mostra la valutazione">Termina e valuta</button>}<button className="full" disabled={busy||!game.canUndo} onClick={undo}>Annulla ultima mossa</button><p className="muted">La revisione valuta solo le tue decisioni dopo la posizione iniziale del drill.</p><button className="primary full" disabled={busy||thinking||game.version===game.drill.startPly} onClick={()=>onReview(game)}>{game.drill.complete?'Rivedi il drill':'Rivedi fin qui'} →</button></section><PgnExport game={game}/></aside>
     </div>}
+    </div><div role="tabpanel" id="drills-panel-convert" aria-labelledby="drills-tab-convert" hidden={view!=='convert'}>
+    {view==='convert'&&<Conversions disabled={busy||thinking} refresh={`${game?.id}:${game?.drill?.complete}`} onStart={id=>void start(id)}/>}
     </div><div role="tabpanel" id="drills-panel-lines" aria-labelledby="drills-tab-lines" hidden={view!=='lines'}>
     {!line&&<section className="panel"><p>Scegli un’apertura e premi <strong>Ripassa la linea</strong>: giocherai tu le mosse di teoria dalla posizione iniziale.</p><button onClick={()=>setView('catalog')}>Scegli un’apertura</button></section>}
     {line&&<LineReview key={line.id} session={line} onSession={setLine} onDrill={id=>void start(id)} onRestart={()=>void startLine(lineStart??{family:line.family,color:line.color})}/>}

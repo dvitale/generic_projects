@@ -15,6 +15,10 @@ function LoginForm({onLogin}:{onLogin:(s:Session)=>void}){
     finally{setBusy(false)}
   }
   return <main className="login-page">
+    <picture className="login-art">
+      <source type="image/webp" sizes="(max-width: 860px) min(420px, 100vw), 520px" srcSet="/images/maia-320.webp 320w, /images/maia-640.webp 640w, /images/maia-960.webp 960w, /images/maia-1200.webp 1200w"/>
+      <img src="/images/maia-1200.jpg" width={1200} height={1200} alt="Un giocatore pensieroso alla scacchiera, di fronte a Maia che muove un pezzo"/>
+    </picture>
     <form className="panel login-card" aria-labelledby="login-title" onSubmit={e=>{e.preventDefault();void submit()}}>
       <div className="login-brand"><span className="brand-mark" aria-hidden="true">♞</span><span>Sparring<span className="brand-light">Mate</span></span></div>
       <h1 id="login-title">Accedi</h1>

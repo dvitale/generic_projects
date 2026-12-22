@@ -38,6 +38,7 @@ from . import live_eval
 from . import puzzle_history
 from . import stubborn
 from . import opening_lines
+from . import conversion
 from . import gaps
 from . import candidates, notes
 from . import auth
@@ -388,7 +389,9 @@ def game_view(row):
         count = decisions_played(row["initial_fen"], moves, session["start_ply"], row["player_color"])
         drill = {"name": session["template_name"], "goal": session["goal"], "theme": session["theme"],
                  "target": session["target"], "decisions": count, "startPly": session["start_ply"], "templateId": session["template_id"],
-                 "complete": drill_done(session, count) or outcome is not None}
+                 "complete": drill_done(session, count) or outcome is not None or bool(row['termination'])}
+        if conversion.is_conversion(session):
+            drill["conversion"] = conversion.outcome(row, session, pgn.headers['Result'])
         if session["template_id"].startswith("line:"):
             drill |= opening_lines.ideas(session["template_id"].removeprefix("line:"))
     return {"id": row["id"], "number": row["number"], "fen": board.fen(), "initialFen": row["initial_fen"],
@@ -615,10 +618,10 @@ def resign_pending(row, moves):
     return not row['termination'] and row['resign_offer'] == len(moves)
 
 
-def bot_resigns(row, moves):
+def bot_resigns(row, moves, sources=('maia',)):
     """Whether the bot, about to move after `moves`, should offer to resign instead (Maia and experimental games)."""
     threshold, turns, min_ply = resign_rule(row['elo'])
-    if row['source'] != 'maia' or row['termination'] or len(moves) < min_ply:
+    if row['source'] not in sources or row['termination'] or len(moves) < min_ply:
         return False
     declined = row['resign_declined']
     if declined is not None and declined <= len(moves) < declined + RESIGN_RETRY_PLIES:
@@ -742,6 +745,16 @@ def maia_move(game_id: str, body: BotMoveInput):
         return row, moves, board
     with database() as con:
         row, moves, board = opponent_position(con)
+        converting = conversion.is_conversion(con.execute('SELECT * FROM drill_sessions WHERE game_id=?', (game_id,)).fetchone())
+    # «Converti il vantaggio» ends as won where Maia would resign: no offer to answer, no need to play on to mate.
+    if converting and bot_resigns(row, moves, ('drill',)):
+        with database() as con:
+            con.execute('BEGIN IMMEDIATE')
+            opponent_position(con)
+            con.execute('UPDATE games SET termination=? WHERE id=?', (ENGINE_RESIGN, game_id))
+            snapshot = dict(find_game(con, game_id))
+        queue_analysis(snapshot, automatic=True)
+        return get_game(game_id)
     if resign_pending(row, moves) or bot_resigns(row, moves) and offer_resignation(game_id, body.version, body.revision):
         return get_game(game_id)
     if not maia_server.available():
@@ -1731,6 +1744,12 @@ def drill_catalog():
     return result
 
 
+@app.get("/api/conversions")
+def conversions():
+    with database() as con:
+        return conversion.catalog(con, lambda row: game_result(row, reconstruct(row['initial_fen'], json.loads(row['moves']))))
+
+
 @app.post("/api/drills/{template_id}/start")
 def start_drill(template_id: str, body: DrillInput):
     if template_id.startswith("opening:"):
@@ -1748,6 +1767,17 @@ def start_drill(template_id: str, body: DrillInput):
         initial, moves = chess.STARTING_FEN, line["moves"]
         template = {"name": f"{opening_lines.FAMILY[line['family']]['name']}: {line['name']}", "theme": "Dopo la linea di teoria",
                     "goal": "La linea finisce qui: continua con un piano coerente con l’apertura e controlla scacchi, catture e minacce."}
+    elif template_id.startswith(conversion.PREFIX):
+        with database() as con:
+            row = find_game(con, template_id.removeprefix(conversion.PREFIX))
+        point = conversion.turning_point(row) if row["source"] == "maia" else None
+        if point is None:
+            raise HTTPException(404, "In questa partita non c’è un vantaggio da convertire")
+        initial, moves = row["initial_fen"], json.loads(row["moves"])[:point["ply"]]
+        template = {"name": f"Converti il vantaggio · partita #{row['number']}", "theme": "Converti il vantaggio", "color": row["player_color"],
+                    "goal": "Qui stavi vincendo e la vittoria è sfuggita: portala a casa. A ogni mossa chiediti prima che cosa minaccia Maia."}
+        # The same opponent as in the game, to the end: the point is winning, not a number of moves.
+        body = body.model_copy(update={"elo": row["elo"], "target": 0})
     elif template_id.startswith("personal:"):
         with database() as con:
             ex = find_exercise(con, template_id.removeprefix("personal:"))
