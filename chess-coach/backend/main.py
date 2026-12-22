@@ -38,7 +38,7 @@ from . import live_eval
 from . import puzzle_history
 from . import stubborn
 from . import opening_lines
-from . import conversion
+from . import conversion, safety
 from . import gaps
 from . import candidates, notes
 from . import auth
@@ -152,6 +152,7 @@ def init_db():
         diagnosis.init_schema(con)
         alternatives.init_schema(con)
         visualization.init_schema(con)
+        safety.init_schema(con)
         lessons.init_schema(con)
         lessons.init_walk_schema(con)
         candidates.init_schema(con)
@@ -1943,6 +1944,7 @@ gaps.install(app, database, lambda: problems.open_store(DB_PATH.parent), solutio
 piece_moves.install(app)
 position_analysis.install(app)
 visualization.install(app, database, now)
+safety.install(app, database, now)
 lessons.install(app, database, now)
 def candidate_verdict(exercise_id, board, move):
     success, _, _, actual, _ = judge_try(exercise_id, board, move)
