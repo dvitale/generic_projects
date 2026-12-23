@@ -266,7 +266,7 @@ Tutti i punteggi di Stockfish sono sulla stessa scala, chiunque debba muovere: *
 
 - **Perdere** un punteggio significa spostarlo verso l’avversario. Perdere 1,20 significa, per il Bianco, scendere di 1,20 (da 0,00 a −1,20); per il Nero, salire di 1,20 (da 0,00 a +1,20).
 - Un **matto** si scrive per esteso: «matto del Bianco in 3», «matto del Nero in 3».
-- Nel giudizio delle mosse ogni valutazione è limitata a ±6,00: oltre, la partita è già decisa e un margine maggiore non cambia l’esito. Imprecisione da 0,80, errore da 1,80, errore grave da 3,00. Un errore è **difficile** (giallo) se il danno non si vede subito, cioè senza un matto vicino né almeno 2 punti di materiale; in rosso restano quelli alla tua portata, su cui conviene lavorare per primi.
+- Nel giudizio delle mosse ogni valutazione è limitata a ±6,00: oltre, la partita è già decisa e un margine maggiore non cambia l’esito. Imprecisione da 0,80, errore da 1,80, errore grave da 3,00. Un errore è **difficile** (giallo) se il danno non si vede subito, cioè senza un matto vicino, almeno 2 punti di materiale persi o una forchetta con scacco; in rosso restano quelli alla tua portata, su cui conviene lavorare per primi.
 - Blunder prevention misura invece il **punteggio atteso** (la probabilità di vincere, con la patta che vale metà): una mossa è un blunder se ne perde almeno 20 punti rispetto alla migliore.
 
 I valori sono stime del motore, non dimostrazioni: un calo non equivale a materiale perso.

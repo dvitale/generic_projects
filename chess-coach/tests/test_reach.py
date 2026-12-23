@@ -18,11 +18,23 @@ C4 = ('r1bq1rk1/ppp2ppp/2n1p3/3n4/3P1B2/P1P1PN1P/5PP1/R2QKB1R w KQ - 0 11', 'c3c
 RXC2 = ('r4rk1/5ppp/p7/5b2/R6N/1PN4P/1PnR1KP1/8 w - - 0 24', 'd2c2', 'h4f5 f8d8 d2e2', 'd2c2 f5c2 a4a3 f8b8', (777, -598))
 QF3 = ('3r2k1/1Q6/4b3/2P5/3q4/r5P1/4B1PN/2R2R1K w - - 0 34', 'b7f3', 'b7e7 a3e3 f1f4', 'b7f3 a3f3 e2f3 g8g7', (1024, 103))
 H3 = ('rnbqkb1r/pp1ppppp/2p5/4P3/3P2n1/8/PPP2PPP/RNBQKBNR w KQkq - 1 4', 'h2h3', 'd1g4 d7d6 g4f4', 'h2h3 g4h6 g1f3 d7d6', (773, 176))
+# A knight checks and takes the rook; a rook checks and takes the other one.
+A3 = ('r2qkbnr/ppp2ppp/4p3/3p1b2/1nPP1B2/4PN2/PP3PPP/RN1QKB1R w KQkq - 1 6', 'a2a3', 'b1a3 c7c6 f1e2', 'a2a3 b4c2 e1d2 c2a1 b1c3 g8f6', (-9, -397))
+RXH2 = ('8/8/r5p1/8/3k4/3P4/P2K3p/7R w - - 2 54', 'h1h2', 'a2a4 a6a4 d2e2', 'h1h2 a6a2 d2d1 a2h2 d1e1 h2b2', (-8, -600))
 
 
-@pytest.mark.parametrize('case,hard', [(QC1, True), (C4, True), (RXC2, False), (QF3, False), (H3, False)])
+@pytest.mark.parametrize('case,hard', [(QC1, True), (C4, True), (RXC2, False), (QF3, False), (H3, False), (A3, False), (RXH2, False)])
 def test_an_error_is_hard_when_nothing_is_lost_or_missed_at_once(case, hard):
     assert decision(*case)['hard'] is hard
+
+
+def test_a_check_is_a_fork_only_if_the_same_piece_then_takes():
+    fen, _, _, line, _ = A3
+    assert reach.forked(fen, line.split())
+    # The check without the capture, a line cut short, and a capture by another piece.
+    assert not reach.forked(fen, 'a2a3 b4c2 e1d2 g8f6'.split())
+    assert not reach.forked(fen, 'a2a3 b4c2 e1d2'.split())
+    assert not reach.forked('4k3/8/8/8/1b5r/8/3P4/R3K2N w - - 0 1', 'a1a2 b4d2 e1d2 h4h1'.split())
 
 
 def test_mates_are_within_reach_and_small_losses_are_no_errors():
