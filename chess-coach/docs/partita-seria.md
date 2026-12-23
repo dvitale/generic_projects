@@ -27,7 +27,7 @@ La proposta si ricalcola ogni volta dalle partite salvate (`propose`), quindi no
 
 ## L'errore decisivo
 
-Dopo una partita non vinta, quando l'analisi è pronta, Gioca mostra la mossa che ha ceduto di più (fra errori rilevanti e matti mancati), con la risposta di Maia e le valutazioni. Indichi con un clic il motivo; non serve rigiocarla. Il motivo più recente sceglie la domanda mostrata prima della partita successiva:
+Dopo una partita non vinta, quando l'analisi è pronta, Gioca mostra la mossa che ha ceduto di più (fra errori rilevanti e matti mancati), con la risposta di Maia e le valutazioni. Finché manca il motivo, in Gioca con **Seria** selezionata la scacchiera mostra la tua mossa sbagliata e, con la freccia, la risposta; dopo la scelta torna alla posizione iniziale. Indichi con un clic il motivo; non serve rigiocarla. Il motivo più recente sceglie la domanda mostrata prima della partita successiva:
 
 | Motivo | Prima di ogni mossa |
 |---|---|
@@ -44,7 +44,7 @@ Il pannello mostra, per livello, vinte, patte, perse e gli errori rilevanti a pa
 ## API
 
 - `POST /api/games` con `{"serious": true, "elo": 800, "color": "w"}`: 409 se ce n'è già una aperta, 422 con un altro motore o un'altra posizione iniziale.
-- `GET /api/serious`: livello proposto, punti, partita aperta, ultima partita con l'errore decisivo, regola, risultati per livello.
+- `GET /api/serious`: livello proposto, punti, partita aperta, ultima partita con l'errore decisivo (`fen` dopo la mossa, `move`, `replyMove`, `mark`, `color` per la scacchiera), regola, risultati per livello.
 - `POST /api/games/{id}/cause` con `{"cause": "threat" | "calculation" | "plan"}`: salva il motivo e restituisce il riepilogo.
 - Colonne `games.serious` e `games.serious_cause`, aggiunte da sole all'avvio.
 

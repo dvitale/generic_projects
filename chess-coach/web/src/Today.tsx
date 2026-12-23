@@ -19,7 +19,8 @@ export default function Today({onStep,refresh,disabled}:{onStep:(step:Step)=>voi
   const [data,setData]=useState<{activeDay:boolean;steps:Step[]}|null>(null)
   useEffect(()=>{let stale=false;api<{activeDay:boolean;steps:Step[]}>('/today').then(d=>{if(!stale)setData(d)}).catch(()=>{/* The day is a guide: the page works without it. */});return()=>{stale=true}},[refresh])
   if(!data)return null
+  const next=data.steps.find(s=>!s.complete)?.id
   return <section className="today" aria-label="Oggi"><strong>{data.steps.every(s=>s.complete)?'Oggi: fatto ✓':data.activeDay?'Oggi':'Oggi: pausa'}</strong>
-    <ol>{data.steps.map(s=>{const [name,state]=text(s);return <li key={s.id}><button className={s.complete?'today-done':''} disabled={disabled} onClick={()=>onStep(s)}><span aria-hidden="true">{s.complete?'✓':'○'}</span><span>{name}<small>{state}</small></span></button></li>})}</ol>
+    <ol>{data.steps.map(s=>{const [name,state]=text(s);return <li key={s.id}><button className={s.complete?'today-done':s.id===next?'today-next':''} aria-current={s.id===next?'step':undefined} disabled={disabled} onClick={()=>onStep(s)}><span aria-hidden="true">{s.complete?'✓':'○'}</span><span>{name}<small>{state}</small></span></button></li>})}</ol>
   </section>
 }

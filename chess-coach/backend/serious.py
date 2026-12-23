@@ -85,8 +85,12 @@ def decisive(row):
         return None
     d = max(errors, key=lambda d: prevention.drop(d['best'], d['actual']))
     move, white, reply = chess.Move.from_uci(d['played']), row['player_color'] == 'w', d['actual']['pv'][1:2]
+    after = safety.after_move(d['fen'], d['played'])
     return {'ply': d['ply'], 'label': explain.label(chess.Board(d['fen']), move), 'before': objective(d['best'], white), 'after': objective(d['actual'], white),
-            'reply': safety.after_move(d['fen'], d['played']).san(chess.Move.from_uci(reply[0])) if reply else None}
+            'reply': after.san(chess.Move.from_uci(reply[0])) if reply else None,
+            # What Play puts on the board while the reason is missing: the move just played and the answer to it.
+            'fen': after.fen(), 'move': d['played'], 'replyMove': reply[0] if reply else None, 'color': row['player_color'],
+            'mark': 'missedMate' if d.get('missedMate') else 'blunder' if d['loss'] >= 300 else 'error'}
 
 
 def last_game(con, result_of):

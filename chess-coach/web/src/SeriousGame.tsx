@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import {api} from './api'
 
-export type Serious={level:number;points:number;played:number;moved:'up'|'down'|null;window:number;needed:number;ladder:number[];rule:string|null;last:{id:string;number:number|null;state:'analyzing'|'cause'|'done';cause:Cause|null;error:{ply:number;label:string;before:string;after:string;reply:string|null}|null}|null;open:{id:string;number:number|null;elo:number}|null;levels:{level:number;games:number;wins:number;draws:number;losses:number;analyzed:number;errors:number;overlooked:number}[]}
+export type Serious={level:number;points:number;played:number;moved:'up'|'down'|null;window:number;needed:number;ladder:number[];rule:string|null;last:{id:string;number:number|null;state:'analyzing'|'cause'|'done';cause:Cause|null;error:{ply:number;label:string;before:string;after:string;reply:string|null;fen:string;move:string;replyMove:string|null;mark:'missedMate'|'blunder'|'error';color:'w'|'b'}|null}|null;open:{id:string;number:number|null;elo:number}|null;levels:{level:number;games:number;wins:number;draws:number;losses:number;analyzed:number;errors:number;overlooked:number}[]}
 type Cause='threat'|'calculation'|'plan'
 const causes:[Cause,string][]=[['threat','Non ho visto la minaccia'],['calculation','Ho calcolato male'],['plan','Non sapevo cosa fare']]
 const it=(n:number)=>String(n).replace('.',',')
@@ -19,13 +19,14 @@ export function useSerious(active:boolean,key:string){
 }
 
 /** After a serious game that was not won: the move that decided it and, in one click, why. The answer picks the rule for the next one. */
-export function SeriousCorrection({data,onData,onReview}:{data:Serious;onData:(data:Serious)=>void;onReview:(id:string,ply:number)=>void}){
+export function SeriousCorrection({data,onData,onReview,onBoard}:{data:Serious;onData:(data:Serious)=>void;onBoard:boolean;onReview:(id:string,ply:number)=>void}){
   const [error,setError]=useState(''),last=data.last
   if(!last?.error)return null
   const {ply,label,before,after,reply}=last.error
   const choose=(cause:Cause)=>api<Serious>(`/games/${last.id}/cause`,{cause}).then(d=>{setError('');onData(d)}).catch(e=>setError(e.message))
-  return <section className="panel serious-correction" aria-label="Errore decisivo"><span className="eyebrow">PARTITA SERIA{last.number!==null&&` #${last.number}`}</span><h3>La mossa che ha deciso: {label}</h3>
-    <p>{reply&&<>Risposta: <strong>{reply}</strong>. </>}Da {before} a {after}. Che cosa è successo?</p>
+  return <section className="panel serious-correction" tabIndex={-1} aria-label="Errore decisivo"><span className="eyebrow">PARTITA SERIA{last.number!==null&&` #${last.number}`}</span><h3>La mossa che ha deciso: {label}</h3>
+    <p>{reply&&<>Risposta: <strong>{reply}</strong>. </>}Da {before} a {after}.{onBoard&&` Sulla scacchiera vedi la tua mossa${reply?' e, con la freccia, la risposta':''}.`}</p>
+    <p><strong>{last.cause?'Motivo indicato:':'Perché l’hai giocata? Scegli il motivo per completare la partita di oggi:'}</strong></p>
     <div className="chip-row" role="group" aria-label="Motivo dell’errore">{causes.map(([value,name])=><button key={value} className="chip" aria-pressed={last.cause===value} onClick={()=>void choose(value)}>{name}</button>)}</div>
     {last.cause&&data.rule&&<p role="status">Regola per la prossima partita: <strong>{data.rule}</strong></p>}
     {error&&<p role="alert">{error}</p>}

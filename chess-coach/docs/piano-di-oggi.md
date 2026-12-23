@@ -8,7 +8,7 @@ Nei 46 giorni di utilizzo in produzione il piano era stato aperto 13 volte su 46
 
 ## Tre passi
 
-La riga **Oggi** sta in cima a **Gioca** (non durante una partita) e ad **Allenamento**. Ogni passo apre il suo esercizio.
+La riga **Oggi** sta in cima a **Gioca** (non durante una partita) e ad **Allenamento**. Ogni passo apre il suo esercizio. Il primo passo da fare è evidenziato; quelli completi hanno solo la spunta. **Partita seria** porta al riquadro da usare, il motivo dell'errore o la nuova partita, anche se sei già in Gioca.
 
 1. **Ripassi:** 5 al giorno, modificabili in **Organizza la settimana** (1–30). Il passo è completo anche quando la coda è vuota.
 2. **Partita seria:** completa se è vinta, se non contiene errori rilevanti, o dopo aver indicato il motivo dell'errore decisivo. Vedi [partita-seria.md](partita-seria.md).

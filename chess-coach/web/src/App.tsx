@@ -171,6 +171,17 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   const seriousLevel=seriousPick??serious?.level??800
   // While it lasts nothing helps: the server refuses the same requests that these screens hide.
   const seriousRunning=!!game?.serious&&!game.result
+  // While the reason of a lost serious game is missing, the empty board of Play shows the move to explain.
+  const mistake=tab==='play'&&!game&&seriousMode&&serious?.last?.state==='cause'?serious.last.error:null
+  // The step «Partita seria» of the day leads to the panel to use: from Play itself nothing else would change on the page.
+  const [seriousStep,setSeriousStep]=useState(false)
+  useEffect(()=>{
+    if(!seriousStep)return
+    if(tab!=='play'||seriousRunning){setSeriousStep(false);return}
+    if(!serious)return
+    const panel=document.querySelector<HTMLElement>(serious.last?.state==='cause'?'.serious-correction':'.play-setup')
+    panel?.scrollIntoView({block:'nearest'});panel?.focus({preventScroll:true});setSeriousStep(false)
+  },[seriousStep,tab,serious,seriousRunning])
   // Whether the settings of the panel can start a game now.
   const cannotStart=seriousMode?!serious||!!serious.open:engine==='experimental'&&!opponents.status?.available
   const [busy, setBusy] = useState(false)
@@ -278,10 +289,10 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   const puzzleBoard=exercise?new Chess(exercise.fen):null
   if(puzzleBoard&&puzzleMove&&!puzzleComparing)puzzleBoard.move({from:puzzleMove.slice(0,2),to:puzzleMove.slice(2,4),promotion:puzzleMove[4]})
   const nextPuzzle=dueExercises.find(ex=>ex.id!==exercise?.id&&!completedPuzzles.includes(ex.id))
-  const boardFen = tab === 'train' && puzzleBoard ? puzzleBoard.fen() : tab === 'review' ? reviewBoard.fen() : browsingHistory && game ? position(game,playPly).fen() : game?.fen || initialFen
-  const orientation: Color = tab === 'train' && exercise ? exercise.turn : game?.playerColor || (color==='b'?'b':'w')
+  const boardFen = tab === 'train' && puzzleBoard ? puzzleBoard.fen() : tab === 'review' ? reviewBoard.fen() : browsingHistory && game ? position(game,playPly).fen() : game?.fen || mistake?.fen || initialFen
+  const orientation: Color = tab === 'train' && exercise ? exercise.turn : game?.playerColor || mistake?.color || (color==='b'?'b':'w')
   // No game in Play: playing White, the first move on the starting board starts one with the panel's settings.
-  const freshStart = tab === 'play' && !game && color !== 'b' && !botThinking && !cannotStart
+  const freshStart = tab === 'play' && !game && !mistake && color !== 'b' && !botThinking && !cannotStart
   const legal = tab === 'train' ? exercise?.legalMoves || [] : freshStart ? openingMoves : game?.legalMoves || []
   const canMove = !busy && !jobId && (freshStart || (tab === 'train' ? !!exercise && !!session && (!attempt?.closed || practicing && !practice?.result?.success) : tab === 'play' && !browsingHistory && !!game && !game.result && (game.source === 'maia' || game.source === 'stockfish') && game.turn === game.playerColor && !botThinking))
   const decision = game?.analysis?.decisions.find(d=>d.ply === cursor)
@@ -310,6 +321,8 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
     if(arrowSources.played)analysisArrows.push({move:reviewedMove.played,source:'played',rank:1})
   }
 
+  if(mistake?.replyMove)analysisArrows.push({move:mistake.replyMove,source:'stockfish',rank:1})
+
   const series=useMemo(()=>tab==='review'&&game?evaluationSeries(game):null,[tab,game])
   const point=series?.points.find(p=>p.position===cursor)
   // Review always shows the bar: the setting only hides it while playing and in Puzzle.
@@ -319,7 +332,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   // Without a saved analysis (live game, unanalysed review) the bar asks Stockfish for a quick evaluation.
   const liveEval=usePositionEval(tab==='play'||tab==='review'?game:null,tab==='review'?cursor:playPly,showEval&&(tab==='play'||tab==='review'&&!point))
   const evalValue:BarValue|null|undefined=!showEval?undefined:tab==='review'?(point?{cp:point.cp,mate:point.mate,mateIn:point.terminal&&point.mate?0:null}:liveEval):tab==='play'&&game?liveEval:tab==='train'&&exercise&&attempt?.closed&&!practicing&&!puzzleComparing?((attempt.success?attempt.actual:attempt.best)?whiteValue((attempt.success?attempt.actual:attempt.best)!,exercise.turn):null):undefined
-  const moveBadge=tab==='review'&&reviewedMove?.fen===boardFen&&arrowSources.played?{square:reviewedMove.played.slice(2,4),kind:markMove(classifyMove(reviewedMove),reviewedMove.ply<(game?.opening?.bookPlies??0))}:undefined
+  const moveBadge=tab==='review'&&reviewedMove?.fen===boardFen&&arrowSources.played?{square:reviewedMove.played.slice(2,4),kind:markMove(classifyMove(reviewedMove),reviewedMove.ply<(game?.opening?.bookPlies??0))}:mistake?{square:mistake.move.slice(2,4),kind:mistake.mark}:undefined
   const shownGame=tab==='play'||tab==='review'?game:null
   const shownPly=tab==='review'?cursor:playPly
   const balance=material(boardFen,shownGame?.initialFen)
@@ -552,7 +565,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
   useEffect(()=>{if(tab==='train'&&!exercise&&!busy&&dueExercises[0])void pickExercise(dueExercises[0])},[tab,exercise,busy,dueExercises[0]?.id])
   function openStep(step:TodayStep){
     if(step.id==='reviews'){if(step.next)void openTraining(step.next.kind,step.next.id);else navigate('train')}
-    else if(step.id==='serious'){setSeriousMode(true);navigate('play')}
+    else if(step.id==='serious'){setSeriousMode(true);navigate('play');setSeriousStep(true)}
     else if(step.id==='convert')navigate('drill','convert')
     else navigate(step.id)
   }
@@ -570,7 +583,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
     aside={tab==='play'&&botThinking&&<span className="thinking" role="status">{opponentName} sta pensando…</span>}/>
   const outcome=tab==='play'&&game&&!browsingHistory?gameOutcome(game):null
   const playerBar=<PlayerBar key="player" lower={!flipped} avatar={orientation==='w'?'♙':'♟'} name={tab==='train'?(attempt?.closed?(attempt.success?'Puzzle risolto':'Soluzione del puzzle'):exercise?.turn==='b'?'Muove il Nero':'Muove il Bianco'):'Tu'}
-    detail={tab==='play'?(browsingHistory?`Stai rivedendo la posizione dopo ${playPly} semimosse`:outcome?`Partita conclusa · ${outcome.title}`:game?.result?`Partita conclusa · ${game.result}`:!game&&jobId?'Analisi della partita precedente in corso: potrai iniziare al termine':freshStart&&canMove?'Muovi un pezzo per iniziare col Bianco':canMove?'Tocca a te · trascina un pezzo o usa due clic':game?'Attendi la risposta':'Pronto per iniziare'):tab==='review'?(reviewMove?`Posizione prima di ${reviewMove}`:'Posizione finale'):attempt?.closed?'Esercizio concluso':'Cerca una buona mossa'}
+    detail={tab==='play'?(browsingHistory?`Stai rivedendo la posizione dopo ${playPly} semimosse`:outcome?`Partita conclusa · ${outcome.title}`:game?.result?`Partita conclusa · ${game.result}`:!game&&jobId?'Analisi della partita precedente in corso: potrai iniziare al termine':mistake?`La mossa che ha deciso: ${mistake.label}`:freshStart&&canMove?'Muovi un pezzo per iniziare col Bianco':canMove?'Tocca a te · trascina un pezzo o usa due clic':game?'Attendi la risposta':'Pronto per iniziare'):tab==='review'?(reviewMove?`Posizione prima di ${reviewMove}`:'Posizione finale'):attempt?.closed?'Esercizio concluso':'Cerca una buona mossa'}
     captured={tab==='train'?[]:balance.captured(orientation)} advantage={balance.advantage(orientation)} time={thinkingTime(orientation)} active={!!shownGame&&!shownGame.result&&sideToMove===orientation}
     aside={<span className="mode-label">{tab==='play'?((game?game.serious:seriousMode)?'PARTITA SERIA':'PARTITA LIBERA'):tab==='review'?'ANALISI':'ESERCIZIO'}</span>}/>
   return <div className="app-shell">
@@ -605,7 +618,7 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
             {/* Over the middle of the board: Maia waits for the answer and must not stop out of sight. */}
             {tab==='play'&&game?.resignOffer&&!game.result&&<div className="resign-offer" role="alertdialog" aria-labelledby="resign-offer-title"><strong id="resign-offer-title">{opponentName} ha manifestato l’intenzione di abbandonare. Accetti?</strong><span>Secondo Stockfish la sua posizione è persa da tre mosse. Se rifiuti, la partita continua e non te lo richiederà per altre dieci mosse.</span><div><button className="primary" disabled={busy} onClick={()=>void answerResignOffer(true)}>Accetta l’abbandono</button><button disabled={busy} onClick={()=>void answerResignOffer(false)}>Continua a giocare</button></div></div>}
             {evalValue!==undefined&&<div className="eval-bars"><EvalBar value={evalValue} orientation={boardOrientation}/></div>}
-            <Board inspect={inspect} badge={moveBadge} analysisArrows={analysisArrows} highlights={tab==='train'&&!attempt?.closed?hints.flatMap(h=>h.squares??[]):undefined} reverseMove={tab==='train'&&puzzleMotion.reverse} animateMove={tab==='train'||tab==='play'&&!browsingHistory&&!!game&&game.turn===game.playerColor} fen={boardFen} orientation={boardOrientation} interactive={canMove} legalMoves={legal} onMove={submitMove} lastMove={tab==='train'?(puzzleComparing?undefined:puzzleMotion.move||puzzleMotion.phase!=='idle'?puzzleMotion.lastMove:exercise?.lastMove??undefined):tab==='play'?game?.moves[playPly-1]:tab==='review'&&game&&cursor>0?game.moves[cursor-1]:undefined}/>
+            <Board inspect={inspect} badge={moveBadge} analysisArrows={analysisArrows} highlights={tab==='train'&&!attempt?.closed?hints.flatMap(h=>h.squares??[]):undefined} reverseMove={tab==='train'&&puzzleMotion.reverse} animateMove={tab==='train'||tab==='play'&&!browsingHistory&&!!game&&game.turn===game.playerColor} fen={boardFen} orientation={boardOrientation} interactive={canMove} legalMoves={legal} onMove={submitMove} lastMove={tab==='train'?(puzzleComparing?undefined:puzzleMotion.move||puzzleMotion.phase!=='idle'?puzzleMotion.lastMove:exercise?.lastMove??undefined):tab==='play'?game?game.moves[playPly-1]:mistake?.move:tab==='review'&&game&&cursor>0?game.moves[cursor-1]:undefined}/>
           </div>
           {flipped?opponentBar:playerBar}
           {tab==='play'&&game?.source==='maia'&&<div className="current-opponent" aria-label="Motore della partita">
@@ -645,9 +658,9 @@ export default function App({onLogout}:{onLogout?:(()=>void)|null}={}) {
           {tab==='review'&&!game&&<div role="tabpanel" id="review-panel-quality" aria-labelledby="review-tab-quality" hidden={reviewTab!=='quality'} className="panel">Seleziona una partita per rivedere la qualità delle decisioni.</div>}
           {tab==='play'&&<>
             {game?.source==='stockfish'&&<section className="panel refutation-panel" aria-label="Confutazione"><span className="eyebrow">IMPARA DAL TENTATIVO</span><h3>Difendi {refutationOrigin?.gameId===game.id?refutationOrigin.san:'la tua mossa'} contro Stockfish</h3><p className="muted">La partita parte dopo la mossa che l’esercizio ha rifiutato. Stockfish gioca a piena forza: la sua prima risposta è di solito ciò che non avevi visto. Annulla e prova altre difese per capire se il problema si può riparare.</p><small className="footnote">Partita di studio: non crea puzzle e non entra nei Progressi.</small>{refutationOrigin?.gameId===game.id&&<button className="full" disabled={busy} onClick={()=>{const origin=refutationOrigin;if(origin.kind==='study')navigate('study');else if(origin.kind==='puzzle'&&exercise?.id===origin.targetId)setTab('train');else void openTraining(origin.kind,origin.targetId)}}>← Torna {refutationOrigin.kind==='puzzle'?'al puzzle':refutationOrigin.kind==='study'?'allo studio':'all’esercizio'}</button>}</section>}
-            {serious&&(seriousMode||game?.serious)&&!seriousRunning&&(serious.last?.state==='cause'||game?.id===serious.last?.id)&&<SeriousCorrection data={serious} onData={setSerious} onReview={(id,ply)=>void openGame(id,ply)}/>}
+            {serious&&(seriousMode||game?.serious)&&!seriousRunning&&(serious.last?.state==='cause'||game?.id===serious.last?.id)&&<SeriousCorrection data={serious} onData={setSerious} onBoard={!!mistake} onReview={(id,ply)=>void openGame(id,ply)}/>}
             {game&&<MoveHistory key={game.id} game={game} ply={playPly} onPosition={showPlayPosition} onReview={analyze} reviewDisabled={seriousRunning||!game.version||busy||botThinking||!!jobId}/>}
-            <section className="panel play-setup"><span className="eyebrow">IL TUO SPARRING PARTNER</span><h2>{game?'Nuova partita':engine==='experimental'?'Gioca contro lo Sperimentale':'Gioca contro Maia'}</h2><p className="muted">Mosse e imperfezioni ispirate al gioco umano.</p>
+            <section className="panel play-setup" tabIndex={-1} aria-label="Nuova partita"><span className="eyebrow">IL TUO SPARRING PARTNER</span><h2>{game?'Nuova partita':engine==='experimental'?'Gioca contro lo Sperimentale':'Gioca contro Maia'}</h2><p className="muted">Mosse e imperfezioni ispirate al gioco umano.</p>
               <div className="segmented" role="group" aria-label="Tipo di partita">{([[false,'Libera'],[true,'Seria']] as const).map(([value,label])=><button key={label} aria-pressed={seriousMode===value} disabled={busy} onClick={()=>setSeriousMode(value)}>{label}</button>)}</div>
               {seriousMode?<SeriousSetup data={serious} level={seriousLevel} onLevel={setSeriousPick} current={game?.id} disabled={busy||!!jobId} onResume={id=>void openGame(id)}/>:<>
               <p className="next-opponent" aria-live="polite">Prossima partita: <strong>{engine==='experimental'?'Sperimentale':'Maia'}</strong> · livello {elo}. La scelta si applica premendo «{game?'Nuova partita':'Inizia partita'}».</p>

@@ -278,7 +278,10 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .today li{flex:1 1 170px}
 .today button{width:100%;display:flex;align-items:center;justify-content:flex-start;gap:10px;text-align:left;min-height:44px;padding:4px 10px}
 .today small{display:block;color:var(--muted);font-weight:400}
-.today .today-done{background:var(--success-bg)}
+.today .today-done{color:var(--muted)}
+.today .today-next{border-color:var(--accent);background:var(--accent-soft)}
+.play-setup,.serious-correction{scroll-margin:70px 0 80px}
+.play-setup:focus,.serious-correction:focus{outline:3px solid var(--accent);outline-offset:2px}
 .serious-correction .chip-row{margin:10px 0}
 .pressure-targets{margin:12px 0;padding-left:20px}
 .nav-other{padding-left:24px}

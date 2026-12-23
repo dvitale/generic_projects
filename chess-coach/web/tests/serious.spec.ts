@@ -42,7 +42,7 @@ test('a serious game hides every aid until it ends, then counts for its level',a
 })
 
 test('after a lost serious game one click gives the reason and leaves a rule for the next',async({page})=>{
-  const last={id:'lost',number:268,state:'cause',cause:null as string|null,error:{ply:20,label:'11. Nf5',before:'+4,23',after:'matto del Nero in 1',reply:'Qxg2#'}}
+  const last={id:'lost',number:268,state:'cause',cause:null as string|null,error:{ply:20,label:'11. Nf5',before:'+4,23',after:'matto del Nero in 1',reply:'Qxg2#',fen:'6k1/5ppp/6q1/5N2/8/8/5PPP/3R2K1 b - - 0 11',move:'d4f5',replyMove:'g6g2',mark:'blunder',color:'w'}}
   const data={level:800,points:0,played:1,moved:null,window:10,needed:7,ladder:[600,800,1100],open:null,rule:null as string|null,last,levels:[{level:800,games:1,wins:0,draws:0,losses:1,analyzed:1,errors:2,overlooked:1}]}
   await page.route('**/api/serious',r=>r.fulfill({json:data}))
   const sent:unknown[]=[]
@@ -55,10 +55,22 @@ test('after a lost serious game one click gives the reason and leaves a rule for
   await today.getByRole('button',{name:/Partita seria/}).click()
   const panel=page.getByRole('region',{name:'Errore decisivo'})
   await expect(panel).toContainText('La mossa che ha deciso: 11. Nf5')
+  // The board shows the wrong move, not the starting position, and the answer to it.
+  const square=(name:string)=>page.locator(`[data-square="${name}"]`).first()
+  await expect(square('f5')).toHaveAttribute('aria-label',/cavallo bianco/i);await expect(square('f5')).toHaveClass(/last-square/)
+  await expect(square('g2')).toHaveAttribute('title',/Qxg2/)
+  // From Play, with «Seria» already chosen, the step still leads to the panel; the step to do is the marked one.
+  await expect(panel).toBeFocused()
+  await expect(today.locator('[aria-current="step"]')).toContainText('Partita seria')
+  await page.setViewportSize({width:390,height:844});await page.evaluate(()=>scrollTo(0,0))
+  await today.getByRole('button',{name:/Partita seria/}).click()
+  await expect(panel).toBeFocused();await expect(panel.getByRole('button',{name:'Non ho visto la minaccia'})).toBeInViewport()
+  await page.setViewportSize({width:1280,height:900})
   await page.screenshot({path:'test-results/serious-correction.png',fullPage:true})
   await panel.getByRole('button',{name:'Non ho visto la minaccia'}).click()
   expect(sent).toEqual([{cause:'threat'}])
   await expect(page.getByText('Prima di ogni mossa: Che cosa fa la sua ultima mossa?')).toBeVisible()
+  await expect(square('e2')).toHaveAttribute('aria-label',/pedone bianco/i)
   await today.getByRole('button',{name:/Cosa è cambiato/}).click()
   await expect(page.getByRole('heading',{name:'Cosa è cambiato?',level:1})).toBeVisible()
 })

@@ -62,6 +62,9 @@ def test_a_lost_serious_game_asks_the_reason_and_leaves_a_rule(client):
     assert step(client, 'serious')['state'] == 'cause'
     s = client.get('/api/serious').json()
     assert s['rule'] is None and (s['last']['error']['ply'], s['last']['error']['label'], s['last']['error']['reply']) == (20, '11. Nf5', 'Qxg2#')
+    error, board = s['last']['error'], chess.Board(s['last']['error']['fen'])
+    assert board.move_stack == [] and board.piece_at(chess.F5).symbol() == 'N' and error['move'].endswith('f5')
+    assert board.san(chess.Move.from_uci(error['replyMove'])) == 'Qxg2#' and error['color'] == 'w'
     assert s['levels'][0]['overlooked'] == 1
     assert client.post('/api/games/g/cause', json={'cause': 'luck'}).status_code == 422
     assert client.post('/api/games/missing/cause', json={'cause': 'plan'}).status_code == 404
