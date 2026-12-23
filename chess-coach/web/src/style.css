@@ -21,9 +21,23 @@
   font-family:var(--font-ui);color:var(--text);background:var(--bg);font-synthesis:none;font-weight:400;line-height:1.5;font-size:var(--fs-md);
   -webkit-font-smoothing:antialiased
 }
+/* «Riposante»: the same colours with lower whites. Text is a little darker to keep its contrast. */
+html[data-look=soft]{
+  --bg:#dcddd1;--surface:#eae9de;--surface-2:#e2e2d6;--surface-3:#d5d8ca;
+  --border:#cbcfc0;--border-strong:#acb5a3;
+  --text-2:#3b4b41;--muted:#4f5e54;
+  --accent-soft:#d0dfc8;
+  --success:#24663a;--success-bg:#d3e3cf;
+  --inaccuracy:#714900;--inaccuracy-bg:#efe2bd;
+  --error:#982720;--error-bg:#efd6d0;
+  --info-bg:#d6e0ea
+}
 .board-theme-green{--sq-light:#eeeed2;--sq-dark:#769656}
 .board-theme-brown{--sq-light:#f0d9b5;--sq-dark:#b58863}
 .board-theme-blue{--sq-light:#dee3e6;--sq-dark:#8ca2ad}
+[data-look=soft] .board-theme-green{--sq-light:#dcdcc0;--sq-dark:#6e8c50}
+[data-look=soft] .board-theme-brown{--sq-light:#dec8a5;--sq-dark:#a87d5a}
+[data-look=soft] .board-theme-blue{--sq-light:#cdd3d7;--sq-dark:#8095a0}
 
 /* Base elements */
 *{box-sizing:border-box}
@@ -141,6 +155,8 @@ footer{font-size:var(--fs-xs);color:var(--muted);display:flex;justify-content:sp
 .settings-toggle{width:32px;padding:0;justify-content:center}.settings-toggle .icon{width:18px;height:18px}
 .settings-popover{position:absolute;right:0;top:calc(100% + 8px);z-index:60;width:260px;background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md);box-shadow:var(--shadow-md);padding:14px;color:var(--text)}
 .theme-options{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}
+html[data-look=light] .plan-hero{background:linear-gradient(135deg,#ffffff 0%,#eef5e9 100%)}
+.look-options{grid-template-columns:repeat(2,1fr);margin-bottom:12px}.look-options .theme-option{padding:9px 6px}
 .theme-option{flex-direction:column;min-height:auto;padding:6px;font-size:var(--fs-xs);gap:4px}
 .theme-option[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
 .theme-swatch{display:block;width:100%;aspect-ratio:2;border-radius:4px;background:conic-gradient(from 90deg,var(--sq-light) 25%,var(--sq-dark) 0 50%,var(--sq-light) 0 75%,var(--sq-dark) 0);background-size:50% 100%}
@@ -196,6 +212,8 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .board-wrap{position:relative;min-width:0}
 .board{position:relative;width:100%;display:grid;grid-template-columns:repeat(8,1fr);aspect-ratio:1;overflow:hidden;border-radius:var(--r-sm);box-shadow:var(--shadow-md);background-image:conic-gradient(from 90deg,var(--sq-light) 25%,var(--sq-dark) 0 50%,var(--sq-light) 0 75%,var(--sq-dark) 0);background-size:25% 25%}
 .board.board-theme-green{background-image:url('/board-themes/chesscom-green.png'),conic-gradient(from 90deg,var(--sq-light) 25%,var(--sq-dark) 0 50%,var(--sq-light) 0 75%,var(--sq-dark) 0);background-size:100% 100%,25% 25%}
+/* The green squares are a picture: a thin veil lowers them without touching the pieces. */
+[data-look=soft] .board.board-theme-green{background-image:linear-gradient(#00000014,#00000014),url('/board-themes/chesscom-green.png'),conic-gradient(from 90deg,var(--sq-light) 25%,var(--sq-dark) 0 50%,var(--sq-light) 0 75%,var(--sq-dark) 0);background-size:100% 100%,100% 100%,25% 25%}
 .square{position:relative;aspect-ratio:1;border:0;border-radius:0;padding:0;display:flex;align-items:center;justify-content:center;line-height:1;min-width:0;min-height:0;width:100%;background:transparent;user-select:none}
 .square:hover:not(:disabled){background:transparent;border-color:transparent}
 .square.can-drag{cursor:grab;touch-action:none}
@@ -484,7 +502,7 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .evaluation-plot{display:block;width:100%;max-width:680px;height:auto;min-height:190px;margin:8px auto 0;touch-action:pan-y;cursor:crosshair;border-radius:var(--r-md)}
 .evaluation-plot text{fill:#536458;font-size:12px}
 .evaluation-plot .chart-axis-label{font-size:11px}
-.chart-white-zone{fill:#f4f6f1}.chart-black-zone{fill:#e3e7e4}
+.chart-white-zone{fill:#f4f6f1}.chart-black-zone{fill:#e3e7e4}[data-look=soft] .chart-white-zone{fill:#e6e7dc}[data-look=soft] .chart-black-zone{fill:#d2d6cf}
 .chart-grid{stroke:#d6ded6;stroke-width:1}.chart-zero{stroke:#6c7d70;stroke-width:1.5}
 .chart-line{stroke:var(--accent);fill:none;stroke-width:2;stroke-linejoin:round}
 .chart-point{fill:#fff;stroke:var(--accent);stroke-width:1.5}
@@ -548,7 +566,7 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 
 /* Training plan */
 .schedule-layout{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;align-items:start}
-.plan-hero{grid-column:1/-1;background:linear-gradient(135deg,#ffffff 0%,#eef5e9 100%)}
+.plan-hero{grid-column:1/-1;background:linear-gradient(135deg,var(--surface) 0%,var(--surface-3) 100%)}
 .plan-hero-body{display:flex;align-items:center;gap:28px;margin-top:6px}
 .plan-hero-text{flex:1;min-width:0;display:grid;gap:8px;justify-items:start}
 .plan-hero-text h2{font-size:24px;margin:0}
