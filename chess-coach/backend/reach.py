@@ -1,5 +1,7 @@
 """Errors within the player's reach and hard ones: the first are seen by looking one move ahead, the others need a longer
 calculation or a judgement of the position. A fixed rule on material and mates, see docs/giudizio-mosse.md."""
+from functools import lru_cache
+
 import chess
 
 VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9}
@@ -28,12 +30,17 @@ def within(d):
     best, actual = d['best'], d['actual']
     if not d.get('fen') or not best.get('pv') or not actual.get('pv'):
         return True
-    if best['mate'] is not None and 0 < best['mate'] <= MATE_IN:
+    return _within(d['fen'], best['mate'], actual['mate'], tuple(best['pv']), tuple(actual['pv']))
+
+
+@lru_cache(maxsize=16384)  # Every reading of an analysis asks again.
+def _within(fen, best_mate, mate, best, actual):
+    if best_mate is not None and 0 < best_mate <= MATE_IN:
         return True
-    if actual['mate'] is not None and -MATED_IN <= actual['mate'] < 0:
+    if mate is not None and -MATED_IN <= mate < 0:
         return True
-    lost = gained(d['fen'], actual['pv'], 2)
+    lost = gained(fen, actual, 2)
     if lost <= -MATERIAL:
         return True
-    taken = gained(d['fen'], best['pv'], 1)
-    return chess.Board(d['fen']).is_capture(chess.Move.from_uci(best['pv'][0])) and taken >= MATERIAL and taken - lost >= MATERIAL
+    taken = gained(fen, best, 1)
+    return chess.Board(fen).is_capture(chess.Move.from_uci(best[0])) and taken >= MATERIAL and taken - lost >= MATERIAL

@@ -20,6 +20,12 @@ def catalogue():
 
 
 def classify(initial_fen, moves):
+    found = _classify(initial_fen, tuple(moves))
+    return found and {**found}
+
+
+@lru_cache(2048)  # The lists of games ask for all of them each time.
+def _classify(initial_fen, moves):
     """Every named position the game reaches, by ply; the opening is the last one, where the book ends."""
     names, board = catalogue(), chess.Board(initial_fen)
     found, book = [], 0

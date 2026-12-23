@@ -10,6 +10,7 @@ import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager, contextmanager
+from functools import lru_cache
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Literal
@@ -39,6 +40,7 @@ from . import puzzle_history
 from . import stubborn
 from . import opening_lines
 from . import conversion, daily, pressure, safety, serious
+from .game_cache import per_game
 from . import gaps
 from . import candidates, notes
 from . import auth
@@ -168,11 +170,22 @@ def init_db():
         retire_obsolete_exercises(con)
 
 
+def warm_lists():
+    """Read every game once after a restart, so that the first page opened does not wait for it."""
+    for read in (conversions, profile, drill_catalog, games):
+        read()
+    with database() as con:
+        for color in 'wb':
+            opening_lines.met(con, color)
+
+
 @asynccontextmanager
 async def lifespan(app):
     global executor
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="analysis")
     init_db()
+    if os.environ.get('CHESS_COACH_DISABLE_PREPARE') != '1':
+        executor.submit(warm_lists)
     executor.submit(prevention.backfill_reach, database, load_analysis)
     executor.submit(judge_puzzle_clarity)
     evaluator.start()
@@ -338,7 +351,13 @@ def game_result(row, board, stored_headers=None):
 
 
 def played_result(row):
-    return game_result(row, reconstruct(row['initial_fen'], json.loads(row['moves'])))
+    return _played_result(row['initial_fen'], row['moves'], row['termination'], row['player_color'], row['pgn_headers'])
+
+
+@lru_cache(maxsize=2048)  # Replaying every game takes longer than all the rest of the lists that need the result.
+def _played_result(initial_fen, moves, termination, player_color, pgn_headers):
+    row = {'termination': termination, 'player_color': player_color, 'pgn_headers': pgn_headers}
+    return game_result(row, reconstruct(initial_fen, json.loads(moves)))
 
 
 def game_pgn(row, include_times=True):
@@ -503,7 +522,7 @@ def games():
                        "plies": len(moves), "source": r["source"], "playerColor": r["player_color"], "elo": r["elo"],
                        "engine": r["engine"], "engineLabel": opponents.label(r) if r["source"] == 'maia' else None, "engineVersion": r["engine_version"],
                        "result": None if outcome == '*' else outcome, "fen": board.fen(), "opening": opening_label(r["initial_fen"], moves),
-                       "quality": learning.quality(learning.decisions(r, r["start_ply"])) if analyzed else None})
+                       "quality": per_game(('quality', r["start_ply"]), r, lambda r: learning.quality(learning.decisions(r, r["start_ply"]))) if analyzed else None})
     return result
 
 
@@ -1727,10 +1746,10 @@ def repertoire_games(con):
     result = []
     for r in rows:
         moves = json.loads(r['moves'])
-        outcome = game_result(r, reconstruct(r['initial_fen'], moves))
+        outcome = played_result(r)
         win = '1-0' if r['player_color'] == 'w' else '0-1'
         result.append({'id': r['id'], 'number': r['number'], 'title': r['title'], 'color': r['player_color'], 'moves': moves,
-                       'opening': openings.classify(r['initial_fen'], moves), 'decisions': learning.decisions(r),
+                       'opening': openings.classify(r['initial_fen'], moves), 'decisions': per_game('losses', r, lambda r: [{'ply': d['ply'], 'loss': d['loss']} for d in learning.decisions(r)]),
                        'score': None if outcome == '*' else 1 if outcome == win else 0.5 if outcome == '1/2-1/2' else 0})
     return result
 
@@ -1859,6 +1878,17 @@ def drill_target(game_id: str, body: DrillTarget):
     return get_game(game_id)
 
 
+def decision_kinds(row):
+    """The flagged decisions of a game: (position and move, tactical or positional kind)."""
+    found = []
+    for d in load_analysis(row['analysis']).get('decisions', []):
+        if flagged(d):
+            saved = d.get('insight')
+            current = saved if saved and saved.get('version') == insights.VERSION else insights.compare(d['fen'], d['played'], d['best'], d['actual'], d.get('stockfishCandidates'))
+            found.append(((d['fen'], d['played']), current['kind']))
+    return found
+
+
 @app.get("/api/profile")
 def profile():
     with database() as con:
@@ -1871,13 +1901,10 @@ def profile():
         themes = [dict(r) for r in con.execute("SELECT theme,count(*) AS examples FROM exercises WHERE retired IS NOT 'duplicate' GROUP BY theme ORDER BY examples DESC")]
         domains = {key:0 for key in ('tactical','positional','mixed','unclear')}
         seen = set()
-        for row in con.execute("SELECT analysis FROM games WHERE analysis IS NOT NULL AND source NOT IN ('snapshot','stockfish')"):
-            for d in load_analysis(row['analysis']).get('decisions',[]):
-                identity=(d['fen'],d['played'])
-                if not flagged(d) or identity in seen:continue
+        for row in con.execute("SELECT * FROM games WHERE analysis IS NOT NULL AND source NOT IN ('snapshot','stockfish')"):
+            for identity, kind in per_game('kinds', row, decision_kinds):
+                if identity in seen:continue
                 seen.add(identity)
-                saved=d.get('insight')
-                kind=(saved if saved and saved.get('version')==insights.VERSION else insights.compare(d['fen'],d['played'],d['best'],d['actual'],d.get('stockfishCandidates')))['kind']
                 if kind in domains:domains[kind]+=1
     return {"games": game_count, "attempts": attempts_count, "independentAttempts": independent, "unaidedSuccesses": unaided, "due": due, "newWaiting": waiting, "reviewsPostponed": postponed,
             "themes": themes, "domains": [{'kind':key,'label':insights.LABELS[key],'examples':value} for key,value in domains.items()], "confidence": "Dati raccolti finora"}

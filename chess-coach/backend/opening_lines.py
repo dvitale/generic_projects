@@ -4,6 +4,7 @@ import json
 import random
 import uuid
 from datetime import datetime, timedelta
+from functools import lru_cache
 
 import chess
 from fastapi import HTTPException
@@ -225,9 +226,9 @@ def terminal(family_id):
     return [l['id'] for l in lines if not any(o is not l and o['moves'][:len(l['moves'])] == l['moves'] for o in lines)]
 
 
-def met(con, color):
-    """How many of the player's games with this colour reached the final position of each line."""
-    counts = dict.fromkeys(list(LINE) + ['family:' + f for f in FAMILY], 0)
+@lru_cache(1)
+def _ends():
+    """EPD -> lines and families whose final position it is."""
     ends = {}
     for ident, line in LINE.items():
         ends.setdefault(chess.Board(line['fen']).epd(), []).append(ident)
@@ -236,13 +237,24 @@ def met(con, color):
         for uci in family['rootMoves']:
             board.push_uci(uci)
         ends.setdefault(board.epd(), []).append('family:' + ident)
+    return ends
+
+
+@lru_cache(maxsize=2048)  # One entry per game: replaying them all at every reading took half a second.
+def _reached(moves):
+    board, seen = chess.Board(), set()
+    for uci in json.loads(moves)[:40]:
+        board.push_uci(uci)
+        seen.update(_ends().get(board.epd(), ()))
+    return frozenset(seen)
+
+
+def met(con, color):
+    """How many of the player's games with this colour reached the final position of each line."""
+    counts = dict.fromkeys(list(LINE) + ['family:' + f for f in FAMILY], 0)
     for (moves,) in con.execute("""SELECT moves FROM games WHERE source NOT IN ('snapshot','drill','stockfish') AND initial_fen=?
                                    AND player_color=?""", (ROOT, color)):
-        board, seen = chess.Board(), set()
-        for uci in json.loads(moves)[:40]:
-            board.push_uci(uci)
-            seen.update(ends.get(board.epd(), ()))
-        for ident in seen:
+        for ident in _reached(moves):
             counts[ident] += 1
     return counts
 

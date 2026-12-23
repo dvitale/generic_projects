@@ -29,6 +29,10 @@ Il livello di Maia è quello della partita e non c'è limite di mosse: le impost
 - `POST /api/drills/convert:<id partita>/start`: avvia; 404 se la partita non ha un vantaggio da convertire.
 - `drill.conversion` nella vista della partita: l'esito.
 
+## Tempi
+
+Dal 23 dicembre 2026 ogni partita si legge una volta sola, finché non cambia (`backend/game_cache.py`; esito in `main.played_result`, apertura in `openings.classify`, linee in `opening_lines.met`). La pagina parte insieme a `/api/profile`, `/api/drills`, `/api/games` e `/api/opening-lines`, che prima rileggevano tutte le analisi e la rallentavano: con 272 partite l'elenco compariva dopo oltre 3 secondi, ora in meno di uno. La memoria sta nel processo e si riempie da sola a ogni riavvio (`warm_lists`, non nelle prove). Una nuova lettura che scorre tutte le partite deve passare da lì.
+
 ## Limiti
 
 - La valutazione viene dall'analisi a budget limitato della partita: vicino a +3 può essere imprecisa.
