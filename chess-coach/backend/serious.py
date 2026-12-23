@@ -24,7 +24,7 @@ SELECTION = 'temperature-0.7-top-p-0.95'
 MIN_PLIES = 2
 # Why the decisive error happened, in the player's words, and the one question to carry into the next game.
 RULES = {'threat': 'Che cosa fa la sua ultima mossa?', 'calculation': 'Dopo la mia mossa, quali scacchi e catture ha?',
-         'plan': 'Quale mio pezzo lavora di meno?'}
+         'alternative': 'Ho uno scacco o una cattura migliore?', 'plan': 'Quale mio pezzo lavora di meno?'}
 
 
 def init_schema(con):
@@ -135,7 +135,7 @@ def summary(con, result_of):
 
 def install(app, database, result_of):
     class CauseBody(BaseModel):
-        cause: Literal['threat', 'calculation', 'plan']
+        cause: Literal['threat', 'calculation', 'alternative', 'plan']
 
     @app.get('/api/serious')
     def read_summary():

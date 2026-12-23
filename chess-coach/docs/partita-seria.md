@@ -33,6 +33,7 @@ Dopo una partita non vinta, quando l'analisi è pronta, Gioca mostra la mossa ch
 |---|---|
 | Non ho visto la minaccia | Che cosa fa la sua ultima mossa? |
 | Ho calcolato male | Dopo la mia mossa, quali scacchi e catture ha? |
+| Non avevo visto l'alternativa migliore | Ho uno scacco o una cattura migliore? |
 | Non sapevo cosa fare | Quale mio pezzo lavora di meno? |
 
 ## Statistiche
@@ -45,7 +46,7 @@ Il pannello mostra, per livello, vinte, patte, perse e gli errori alla tua porta
 
 - `POST /api/games` con `{"serious": true, "elo": 800, "color": "w"}`: 409 se ce n'è già una aperta, 422 con un altro motore o un'altra posizione iniziale.
 - `GET /api/serious`: livello proposto, punti, partita aperta, ultima partita con l'errore decisivo (`fen` dopo la mossa, `move`, `replyMove`, `mark`, `color` per la scacchiera), regola, risultati per livello.
-- `POST /api/games/{id}/cause` con `{"cause": "threat" | "calculation" | "plan"}`: salva il motivo e restituisce il riepilogo.
+- `POST /api/games/{id}/cause` con `{"cause": "threat" | "calculation" | "alternative" | "plan"}`: salva il motivo e restituisce il riepilogo.
 - Colonne `games.serious` e `games.serious_cause`, aggiunte da sole all'avvio.
 
 ## Limiti

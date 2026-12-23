@@ -64,7 +64,7 @@ export default function SafetyCheck({onReview}:{onReview:(gameId:string,ply:numb
           :<><p className="muted">Controlla scacchi, catture e minacce dell’avversario dopo la mossa.</p><div className="visualization-options" role="group" aria-label="Risposte"><button disabled={busy} onClick={()=>void send(true)}>Sì, è sicura</button><button disabled={busy} onClick={()=>setPunishing(true)}>No, c’è una punizione</button></div></>)}
         {answer&&<><div role="status" className={answer.right?'notice':'alert'}><b>{verdict(answer)}</b></div>
           <p>Con la mossa migliore <strong>{answer.before}</strong>, dopo {asked.label} <strong>{answer.after}</strong>.</p>
-          {answer.explanation&&<><p>{answer.explanation.text}</p><LineReplay key={asked.id} explanation={answer.explanation}/></>}
+          {answer.explanation&&<><p>{answer.explanation.text}</p>{answer.explanation.better&&<p className="muted">{answer.explanation.better}</p>}<LineReplay key={asked.id} explanation={answer.explanation}/></>}
           <button className="primary full" disabled={busy} onClick={()=>void next()}>{busy?'Preparo la posizione…':'Prossima mossa →'}</button>
           <button className="full" onClick={()=>onReview(answer.gameId,answer.ply)}>Rivedi nella partita {answer.number!==null?`#${answer.number}`:''}</button></>}
         {error&&<p role="alert">{error}</p>}

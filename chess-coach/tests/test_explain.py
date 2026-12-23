@@ -74,7 +74,7 @@ def test_small_losses_and_best_moves_have_no_explanation():
 def test_insights_carry_the_explanation():
     b = chess.Board('4r1k1/5ppp/8/4B3/8/8/5PPP/6K1 w - - 0 1')
     result = insights.public(insights.compare(b.fen(), 'h2h3', value(b, ['e5c3', 'e8e2'], 0), value(b, ['h2h3', 'e8e5'], -400)))
-    assert insights.VERSION == 11 and result['explanation']['motif'] == 'ignored_threat'
+    assert insights.VERSION == 12 and result['explanation']['motif'] == 'ignored_threat'
 
 
 def test_a_line_cut_in_the_middle_of_an_exchange_does_not_hide_a_lost_piece():
@@ -161,3 +161,26 @@ def test_a_check_that_uncovers_an_attack_on_the_queen_is_a_discovered_attack_not
     assert result['motif'] == 'discovered' and result['focus'] == ['d8', 'd3']
     assert result['text'] == ('Qxd3 prende un pedone, ma 15… Bxf2+ dà scacco, sposta l’alfiere e scopre la donna in d8, che attacca '
                               'la donna in d3 (attacco di scoperta): devi rispondere allo scacco e non puoi salvarla.')
+
+
+def test_an_even_trade_names_the_piece_left_attacked_not_a_fork_of_the_traded_queen():
+    # Game 125, 11. Qe3?: the queens go off, then the pawn takes the bishop in b5 and the pinned knight cannot take back.
+    fen = 'r1b1k1nr/pp4pp/2p5/1B1pq3/1b6/2N2Q2/PPP2PPP/R1B1K2R w KQkq - 2 11'
+    result = why(fen, ['f3e2', 'e5e2', 'b5e2', 'c8f5'], ['f3e3', 'e5e3', 'c1e3', 'b4c3', 'b2c3', 'c6b5', 'e1c1', 'g8f6'], best_cp=-42, actual_cp=-606)
+    assert result['motif'] == 'after_trade' and result['focus'] == ['b5', 'c6']
+    assert result['text'] == ('Dopo Qe3 il cambio 11… Qxe3+ 12. Bxe3 è alla pari, ma l’alfiere in b5 resta attaccato dal pedone in c6: cxb5 lo cattura; '
+                              'il cavallo in c3 non può riprendere, perché è inchiodato dall’alfiere in b4.')
+    assert result['better'].endswith('Così a riprendere è proprio l’alfiere in b5, che si toglie dalla presa.')
+
+
+def test_after_an_even_trade_the_piece_can_be_undefended_or_taken_by_a_cheaper_one():
+    # Rooks traded, then a pawn takes the knight: defended (the king) or not.
+    line = ['g2g3', 'e8e1', 'g1g2', 'd5c4']
+    assert why('4r1k1/8/8/3p4/2N5/1P6/6P1/4R1K1 w - - 0 1', ['c4e3', 'd5d4'], line)['motif'] != 'after_trade'  # Not taken back: no trade.
+    fen = '4r1k1/8/8/3p4/2N5/{}/3K2P1/4R3 w - - 0 1'
+    line = ['g2g3', 'e8e1', 'd2e1', 'd5c4']
+    free = why(fen.format('8'), ['c4e3', 'd5d4'], line)
+    assert free['motif'] == 'after_trade' and free['text'].endswith('dxc4 lo cattura e nessuno lo difende.')
+    assert free['better'].endswith('Così il cavallo lascia subito c4.')
+    cheap = why(fen.format('1P6'), ['c4e3', 'd5d4'], line + ['b3c4'])
+    assert cheap['text'].endswith('dxc4 lo cattura e, anche se riprendi, il pedone vale meno.')

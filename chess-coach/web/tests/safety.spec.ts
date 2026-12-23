@@ -9,7 +9,7 @@ test('Is it safe: the answer comes from the server and a danger is punished on t
   await page.route('**/api/safety/next',r=>r.fulfill({json:question}))
   const sent:unknown[]=[]
   await page.route('**/api/safety/q1/answer',r=>{sent.push(r.request().postDataJSON());return r.fulfill({json:{outcome:'punished',right:true,safe:false,before:'+0,30',after:'−8,00',reply:'Nxe5',replyScore:'−8,00',bestReply:'Nxe5',
-    explanation:{motif:'hanging',title:'Pezzo in presa',text:'La donna in e5 è catturata dal cavallo.',better:null,focus:[],fen:question.fen,line:['h5e5','c6e5'],bestLine:['f1c4'],bestWins:false},gameId:'g',ply:4,number:7,summary:{...totals,answered:1,dangers:1,punished:1}}})})
+    explanation:{motif:'hanging',title:'Pezzo in presa',text:'La donna in e5 è catturata dal cavallo.',better:'Stockfish preferisce Bc4: 3. Bc4.',focus:[],fen:question.fen,line:['h5e5','c6e5'],bestLine:['f1c4'],bestWins:false},gameId:'g',ply:4,number:7,summary:{...totals,answered:1,dangers:1,punished:1}}})})
   await page.goto('/?section=safety')
   await page.getByRole('button',{name:'Inizia →'}).click()
   await expect(page.getByRole('heading',{name:'Stai per giocare 3. Qxe5+. È sicura?'})).toBeVisible()
@@ -22,6 +22,7 @@ test('Is it safe: the answer comes from the server and a danger is punished on t
   await page.locator('[data-square="c6"]').first().click();await page.locator('[data-square="e5"]').first().click()
   await expect(page.getByRole('status').filter({hasText:'Nxe5 la punisce'})).toBeVisible()
   expect(sent).toEqual([{safe:false,reply:'c6e5'}])
+  await expect(page.getByText('Stockfish preferisce Bc4: 3. Bc4.')).toBeVisible()
   await expect(page.getByText('mosse pericolose: 1/1 punite')).toBeVisible()
   await expect(page.getByRole('button',{name:'Rivedi nella partita #7'})).toBeVisible()
   await page.screenshot({path:'test-results/safety-answer.png',fullPage:true})

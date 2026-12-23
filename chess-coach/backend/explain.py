@@ -16,7 +16,7 @@ NUMBERS = {2: 'due', 3: 'tre', 4: 'quattro', 5: 'cinque', 6: 'sei', 7: 'sette', 
 TITLES = {'mate': 'Matto contro', 'missed_mate': 'Matto non visto', 'hanging': 'Pezzo in presa',
           'undefended': 'Difesa tolta', 'ignored_threat': 'Minaccia non parata', 'opened_line': 'Linea aperta',
           'skewer': 'Infilata', 'fork': 'Attacco doppio', 'trapped': 'Pezzo intrappolato',
-          'discovered': 'Attacco di scoperta', 'pin': 'Inchiodatura', 'promotion': 'Promozione avversaria',
+          'after_trade': 'In presa dopo il cambio', 'discovered': 'Attacco di scoperta', 'pin': 'Inchiodatura', 'promotion': 'Promozione avversaria',
           'material': 'Perdita di materiale', 'pressure': 'Pezzo inchiodato', 'missed_gain': 'Occasione mancata', 'king': 'Re esposto', 'positional': 'Svantaggio di posizione',
           'engine': 'Deriva dalla linea di Stockfish'}
 MIN_LOSS = 80
@@ -24,7 +24,7 @@ MIN_LOSS = 80
 # UNIQUE expected score; otherwise several moves were good and the text says so instead of claiming its motif.
 UNIQUE = 0.05
 # Motifs whose sentence names only the attempted line, never the better move: safe before a solution is revealed.
-SAFE_MOTIFS = {'mate', 'hanging', 'undefended', 'ignored_threat', 'skewer', 'fork', 'trapped', 'discovered', 'pin', 'pressure', 'promotion', 'material', 'king'}
+SAFE_MOTIFS = {'mate', 'hanging', 'undefended', 'ignored_threat', 'skewer', 'fork', 'after_trade', 'trapped', 'discovered', 'pin', 'pressure', 'promotion', 'material', 'king'}
 
 
 def the(piece):
@@ -58,6 +58,12 @@ def pieces_text(pieces):
 def articled(preposition, side):
     """'del Nero' from 'il Nero': Italian merges the preposition with the article."""
     return side.replace('il ', preposition + ' ', 1)
+
+
+def by(piece):
+    """'dal pedone', 'dalla torre', 'dall’alfiere'."""
+    name = the(piece)
+    return 'dal ' + name[3:] if name.startswith('il ') else 'dal' + name
 
 
 def value(piece):
@@ -196,6 +202,51 @@ def fork(answer, landing, hitter, me):
     return sorted(targets, key=lambda s: -value(answer.piece_at(s))) if len(targets) >= 2 else []
 
 
+def after_trade(board, positions, pv, me):
+    """An even trade, then the opponent takes a piece that was left attacked: that piece is the loss, not the traded one.
+
+    The line must take it where it stood after the recapture. None when the recapture itself uncovers it (opened line)."""
+    if len(positions) < 5:
+        return None
+    reply, back = chess.Move.from_uci(pv[1]), chess.Move.from_uci(pv[2])
+    after, traded = positions[1], positions[3]
+    target, hitter = after.piece_at(reply.to_square), after.piece_at(reply.from_square)
+    if (not target or target.color != me or back.to_square != reply.to_square or value(target) != value(hitter)
+            or value(target) < 3 or see(after, reply.to_square, not me)):
+        return None
+    touched = {reply.to_square}
+    for i in range(3, len(positions) - 1):
+        move = chess.Move.from_uci(pv[i])
+        square, piece = move.to_square, traded.piece_at(move.to_square)
+        if (positions[i].turn != me and square not in touched and piece and piece.color == me and value(piece) >= 3
+                and move in traded.legal_moves and see(traded, square, not me) >= 2
+                and back.from_square not in chess.SquareSet(chess.between(move.from_square, square))):
+            break
+        touched |= {move.from_square, square}
+    else:
+        return None
+    attacker, taken = traded.piece_at(move.from_square), traded.copy(stack=False)
+    taken.push(move)
+    defenders, pinned = list(taken.attackers(me, square)), None
+    if not defenders:
+        reason = f" e nessuno {pronoun(piece)} difende"
+    elif any(m.to_square == square for m in taken.legal_moves):
+        reason = f" e, anche se riprendi, {the(attacker)} vale meno"
+    else:
+        reason = ''
+        for d in defenders:
+            pinned = next((a for a in taken.attackers(not me, d) if taken.is_pinned(me, d) and a in taken.pin(me, d)), None)
+            if pinned is not None:
+                reason = (f"; {the(taken.piece_at(d))} in {chess.square_name(d)} non può riprendere, perché è "
+                          f"{agree(taken.piece_at(d), 'inchiodat')} {by(taken.piece_at(pinned))} in {chess.square_name(pinned)}")
+                break
+    stays = 'resta' if unsafe(board, square) and board.piece_at(square) == piece else 'è'
+    return 'after_trade', (f"Dopo {board.san(chess.Move.from_uci(pv[0]))} il cambio {label(after, reply)} {label(positions[2], back)} è alla pari, ma "
+                           f"{the(piece)} in {chess.square_name(square)} {stays} {agree(piece, 'attaccat')} {by(attacker)} in "
+                           f"{chess.square_name(move.from_square)}: {traded.san(move)} {pronoun(piece)} cattura{reason}."), [
+                               chess.square_name(square), chess.square_name(move.from_square)]
+
+
 def refutation(board, played, positions, pv, lost):
     """Motif of the opponent's reply that wins material, with the squares to look at."""
     me, move = board.turn, chess.Move.from_uci(played)
@@ -210,7 +261,8 @@ def refutation(board, played, positions, pv, lost):
     reply_text, hitter = label(after, reply), after.piece_at(reply.from_square)
     target = after.piece_at(reply.to_square)
     landing = reply.to_square
-    forked = fork(answer, landing, hitter, me)
+    # A piece taken back at once attacks nothing any more: «Qxe3+ forks king and knight» was only a trade of queens (game 125).
+    forked = [] if target and len(positions) > 3 and chess.Move.from_uci(pv[2]).to_square == landing else fork(answer, landing, hitter, me)
     lost_kinds = {p.piece_type for p in lost}
     # A reply that also uncovers a slider on a piece the line really loses, worth more than what it forks, is a discovered
     # attack: Qxd3 Bxf2+ forks king and rook, but the point is the queen in d3 left to the queen in d8 (game 16, move 15).
@@ -226,6 +278,8 @@ def refutation(board, played, positions, pv, lost):
             then = f": devi rispondere allo scacco e non puoi salvar{pronoun(piece)}" if answer.is_check() else ''
             return 'discovered', (f"{lead} {reply_text} {check}sposta {the(hitter)} e scopre {the(answer.piece_at(slider))} in {chess.square_name(slider)}, "
                                   f"che attacca {the(piece)} in {chess.square_name(square)} (attacco di scoperta){then}."), [chess.square_name(slider), chess.square_name(square)]
+    if found := after_trade(board, positions, pv, me):
+        return found
     if forked:
         listed = [f"{the(answer.piece_at(s))} in {chess.square_name(s)}" for s in forked]
         kind = 'forchetta' if hitter.piece_type in (chess.KNIGHT, chess.PAWN) else 'attacco doppio'
@@ -439,5 +493,13 @@ def explain(fen, played, best, actual, choices=None):
             better = f"Con {best_san} vincevi {pieces_text(gained)}{traded}: {best_text}."
         else:
             better = f"Stockfish preferisce {best_san}: {best_text}."
+    if motif == 'after_trade' and better:
+        square, first = chess.parse_square(focus[0]), chess.Move.from_uci(best_pv[0])
+        back = chess.Move.from_uci(best_pv[2]) if len(best_positions) > 3 else None
+        piece = board.piece_at(square)
+        if first.from_square == square:
+            better += f" Così {the(piece)} lascia subito {focus[0]}."
+        elif back and back.from_square == square and back.to_square == chess.Move.from_uci(best_pv[1]).to_square:
+            better += f" Così a riprendere è proprio {the(piece)} in {focus[0]}, che si toglie dalla presa."
     return {'motif': motif, 'title': TITLES[motif], 'text': text, 'better': better, 'focus': focus,
             'fen': fen, 'line': shown_pv, 'bestLine': best_shown_pv, 'bestWins': best_wins}

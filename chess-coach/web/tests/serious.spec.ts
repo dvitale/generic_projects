@@ -67,6 +67,7 @@ test('after a lost serious game one click gives the reason and leaves a rule for
   await expect(panel).toBeFocused();await expect(panel.getByRole('button',{name:'Non ho visto la minaccia'})).toBeInViewport()
   await page.setViewportSize({width:1280,height:900})
   await page.screenshot({path:'test-results/serious-correction.png',fullPage:true})
+  await expect(panel.getByRole('button',{name:'Non avevo visto l’alternativa migliore'})).toBeVisible()
   await panel.getByRole('button',{name:'Non ho visto la minaccia'}).click()
   expect(sent).toEqual([{cause:'threat'}])
   await expect(page.getByText('Prima di ogni mossa: Che cosa fa la sua ultima mossa?')).toBeVisible()

@@ -261,7 +261,7 @@ def solution_of(board, move=None):
 # move, so explain.refutation reads the solution line from the opponent's side with its verified board checks. The
 # line must win at least MOTIF_GAIN of material, as in the mistake explanations.
 MOTIF_THEMES = {'fork': 'fork', 'pin': 'pin', 'skewer': 'skewer', 'discovered': 'discoveredAttack', 'trapped': 'trappedPiece',
-                'hanging': 'hangingPiece', 'undefended': 'hangingPiece', 'ignored_threat': 'hangingPiece', 'opened_line': 'hangingPiece'}
+                'hanging': 'hangingPiece', 'undefended': 'hangingPiece', 'ignored_threat': 'hangingPiece', 'opened_line': 'hangingPiece', 'after_trade': 'hangingPiece'}
 MOTIF_GAIN = 2
 
 

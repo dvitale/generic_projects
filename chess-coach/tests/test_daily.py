@@ -68,6 +68,7 @@ def test_a_lost_serious_game_asks_the_reason_and_leaves_a_rule(client):
     assert s['levels'][0]['overlooked'] == 1
     assert client.post('/api/games/g/cause', json={'cause': 'luck'}).status_code == 422
     assert client.post('/api/games/missing/cause', json={'cause': 'plan'}).status_code == 404
+    assert client.post('/api/games/g/cause', json={'cause': 'alternative'}).json()['rule'] == 'Ho uno scacco o una cattura migliore?'
     s = client.post('/api/games/g/cause', json={'cause': 'threat'}).json()
     assert s['rule'] == 'Che cosa fa la sua ultima mossa?' and s['last']['state'] == 'done'
     assert step(client, 'serious')['complete']

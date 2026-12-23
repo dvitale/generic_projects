@@ -10,7 +10,7 @@ Nelle 216 partite contro Maia analizzate in produzione (22 dicembre 2026) il 64%
 
 1. Vedi la posizione e la mossa, con una freccia, e rispondi **Sì, è sicura** o **No, c'è una punizione**.
 2. Con «No» la mossa viene giocata e tu muovi per l'avversario. **Ci ripenso** torna alla domanda.
-3. Vedi il verdetto, le valutazioni e, per i blunder, la spiegazione e la variante di Rivedi.
+3. Vedi il verdetto, le valutazioni e, per i blunder, la spiegazione, l'alternativa e la variante di Rivedi.
 
 La domanda non dice da quale partita viene e il server non manda il verdetto prima della risposta.
 

@@ -2,8 +2,8 @@ import {useEffect,useState} from 'react'
 import {api} from './api'
 
 export type Serious={level:number;points:number;played:number;moved:'up'|'down'|null;window:number;needed:number;ladder:number[];rule:string|null;last:{id:string;number:number|null;state:'analyzing'|'cause'|'done';cause:Cause|null;error:{ply:number;label:string;before:string;after:string;reply:string|null;fen:string;move:string;replyMove:string|null;mark:'missedMate'|'hard'|'blunder'|'error';color:'w'|'b'}|null}|null;open:{id:string;number:number|null;elo:number}|null;levels:{level:number;games:number;wins:number;draws:number;losses:number;analyzed:number;errors:number;overlooked:number}[]}
-type Cause='threat'|'calculation'|'plan'
-const causes:[Cause,string][]=[['threat','Non ho visto la minaccia'],['calculation','Ho calcolato male'],['plan','Non sapevo cosa fare']]
+type Cause='threat'|'calculation'|'alternative'|'plan'
+const causes:[Cause,string][]=[['threat','Non ho visto la minaccia'],['calculation','Ho calcolato male'],['alternative','Non avevo visto l’alternativa migliore'],['plan','Non sapevo cosa fare']]
 const it=(n:number)=>String(n).replace('.',',')
 
 /** Results of the serious games and the level proposed from them; `key` changes when a game starts, ends or is analysed. */
