@@ -79,14 +79,13 @@ def finished(con, result_of):
 
 
 def decisive(row):
-    """The error of the player that gave up the most, on the capped scale: first among the blunders within reach
-    (backend/reach.py), where a reason can be given. None without one."""
+    """The error of the player that gave up the most, on the capped scale: a hard one (backend/reach.py) only when no error was
+    within reach, also if that came in a lost position, because only there a reason can be given. None without errors."""
     errors = [d for d in learning.decisions(row) if d['loss'] >= ERROR_CP or d.get('missedMate')]
     if not errors:
         return None
     def weight(d):
-        drop = prevention.drop(d['best'], d['actual'])
-        return not d.get('hard') and drop >= prevention.BLUNDER_DROP, drop
+        return not d.get('hard'), prevention.drop(d['best'], d['actual'])
     d = max(errors, key=weight)
     move, white, reply = chess.Move.from_uci(d['played']), row['player_color'] == 'w', d['actual']['pv'][1:2]
     after = safety.after_move(d['fen'], d['played'])

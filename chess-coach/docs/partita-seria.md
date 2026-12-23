@@ -27,7 +27,7 @@ La proposta si ricalcola ogni volta dalle partite salvate (`propose`), quindi no
 
 ## L'errore decisivo
 
-Dopo una partita non vinta, quando l'analisi è pronta, Gioca mostra la mossa che ha ceduto di più: prima fra i blunder alla tua portata, poi fra gli altri errori e i matti mancati (vedi [giudizio-mosse.md](giudizio-mosse.md)), con la risposta di Maia e le valutazioni. Finché manca il motivo, in Gioca con **Seria** selezionata la scacchiera mostra la tua mossa sbagliata e, con la freccia, la risposta; dopo la scelta torna alla posizione iniziale. Indichi con un clic il motivo; non serve rigiocarla. Il motivo più recente sceglie la domanda mostrata prima della partita successiva:
+Dopo una partita non vinta, quando l'analisi è pronta, Gioca mostra la mossa che ha ceduto di più fra gli errori alla tua portata e i matti mancati; un errore difficile (vedi [giudizio-mosse.md](giudizio-mosse.md)) solo se non ce ne sono altri. Fino al 23 dicembre 2026 un errore alla portata commesso a posizione già persa veniva scartato: nella #297 il pannello indicava 9. Bxf6, un cambio alla pari, invece di 18. Rae1, che lascia la donna in presa. La mossa compare con la risposta di Maia e le valutazioni. Finché manca il motivo, in Gioca con **Seria** selezionata la scacchiera mostra la tua mossa sbagliata e, con la freccia, la risposta; dopo la scelta torna alla posizione iniziale. Indichi con un clic il motivo; non serve rigiocarla. Il motivo più recente sceglie la domanda mostrata prima della partita successiva:
 
 | Motivo | Prima di ogni mossa |
 |---|---|

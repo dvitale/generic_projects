@@ -90,3 +90,14 @@ def test_results_and_progress_are_kept_apart(client):
     assert state['levels'] == [{'level': 800, 'games': 2, 'wins': 1, 'draws': 0, 'losses': 1, 'analyzed': 2, 'errors': 1, 'overlooked': 0}]
     groups = {g['kind']: g['recent']['games'] for g in client.get('/api/learning-progress').json()['groups']}
     assert groups == {'games': 1, 'drills': 0, 'serious': 1}
+
+
+def test_an_error_within_reach_decides_before_a_hard_one_even_in_a_lost_position(monkeypatch):
+    # Game 297: 9. Bxf6 is an even trade, 18. Rae1 leaves the queen where the rook attacks it.
+    def error(ply, fen, move, best, actual, loss, hard):
+        return {'ply': ply, 'fen': fen, 'played': move, 'loss': loss, 'hard': hard, 'best': {'cp': best, 'mate': None}, 'actual': {'cp': actual, 'mate': None, 'pv': [move]}}
+    trade = error(16, 'r1bq1rk1/ppp2ppp/5n2/4n1B1/8/8/PPP2PPP/RN1QKB1R w KQ - 0 9', 'g5f6', 5, -363, 368, True)
+    queen = error(34, '3r2k1/1pN2ppp/p4q2/8/2pP2b1/8/PP1QrPPP/R4RK1 w - - 2 18', 'a1e1', -394, -962, 206, False)
+    monkeypatch.setattr(serious.learning, 'decisions', lambda row: row['decisions'])
+    assert serious.decisive({'decisions': [trade, queen], 'player_color': 'w'})['label'] == '18. Rae1'
+    assert serious.decisive({'decisions': [trade], 'player_color': 'w'})['mark'] == 'hard'
