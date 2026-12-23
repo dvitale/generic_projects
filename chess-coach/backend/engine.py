@@ -8,6 +8,8 @@ from pathlib import Path
 import chess
 import chess.engine
 
+from . import reach
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -245,6 +247,8 @@ def severity(d):
 def rescore(d):
     d['loss'] = review_loss(d['best'], d['actual'])
     d['missedMate'] = missed_mate(d['best'], d['actual'])
+    # An error the player could not be expected to see; a missed mate in 1-2 never is.
+    d['hard'] = d['loss'] >= ERROR_CP and not reach.within(d)
     d['label'] = review_label(d)
     return d
 

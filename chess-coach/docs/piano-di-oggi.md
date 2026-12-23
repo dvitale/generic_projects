@@ -18,6 +18,7 @@ La riga **Oggi** sta in cima a **Gioca** (non durante una partita) e ad **Allena
 
 - Al massimo **2 posizioni nuove** al giorno (`PLAN_NEW`), o meno se il limite impostato è più basso: una per tipo (Puzzle, Blunder prevention), poi i posti avanzati.
 - Fra i puzzle nuovi, solo quelli costati almeno **3 pedoni** (`PLAN_LOSS`), dal più costoso. Gli altri restano nella lista di Puzzle, che segue il limite impostato. Un puzzle già provato si ripassa sempre.
+- Le posizioni nuove nate da un **errore difficile** ([giudizio-mosse.md](giudizio-mosse.md)) vengono dopo tutte le altre, nel piano e nella lista di Puzzle. Nessuna viene cancellata, e quelle già provate si ripassano come prima (colonna `hard` di `exercises` e `prevention_positions`, ricalcolata a ogni avvio).
 - La colonna `training_settings.reviews` si aggiunge da sola all'avvio; `minutes` non è più usata.
 
 ## Le sezioni

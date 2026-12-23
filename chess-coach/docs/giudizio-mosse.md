@@ -12,6 +12,14 @@ Fino al 3 novembre 2026 la perdita era la differenza grezza in centesimi tra la 
 - **Soglie invariate** sulla nuova scala: imprecisione da 80 a 179 centesimi, errore da 180, errore grave (?? nel riepilogo di Rivedi) da 300. Nei Puzzle e nell'Esame la mossa è accettata se perde meno di 70.
 - **Matto mancato.** Se c'era un matto in 1 o 2 mosse e la mossa giocata non porta a sua volta a un matto in 1–2, la decisione è un *Matto mancato* (#?), anche se la posizione resta vinta. È una categoria a sé: non conta fra le decisioni senza perdite, le imprecisioni o gli errori. Nei Puzzle una mossa che manca un matto in 1–2 è rifiutata. Diventa puzzle con il tema *Riconoscere il matto*.
 
+- **Alla tua portata o difficile** (dal 23 dicembre 2026, `backend/reach.py`). Un errore (da 180) è *alla tua portata* se il danno si vede guardando una mossa avanti; altrimenti è *difficile*, giallo in Rivedi con «?». È alla portata se vale almeno una condizione:
+  - c'era un matto in 1 o 2 mosse;
+  - dopo la mossa c'è un matto contro in 3 mosse o meno;
+  - la risposta, con le catture che la seguono subito, toglie almeno 2 punti di materiale;
+  - la mossa migliore era una presa che ne guadagnava subito almeno 2.
+
+  Si calcola alla lettura dalle varianti salvate, quindi vale anche per le partite già analizzate. Serve a non mescolare le sviste con le occasioni che solo il motore vede: nella #272 12. Qc1 salvava la donna attaccata, ma 12. Qc2 intrappolava anche il cavallo. Sulle partite contro Maia del 23 dicembre 2026 gli errori difficili erano 260 su 513. Limiti: guarda materiale e matti, non la difficoltà vera; un solo pedone perso resta fra i difficili. Le imprecisioni sono in grigio.
+
 | Prima (migliore) | Dopo (giocata) | Perdita | Giudizio |
 |---|---|---|---|
 | +18,3 | +12,5 | 0 | buona scelta |
@@ -56,4 +64,4 @@ La franchigia elimina il rumore solo nelle zone sature. Nella zona in bilico, fr
 
 Restano da fare un giudice unico ripetibile anche per revisione ed Esame, e i verdetti salvati per coppia posizione–mossa anche per le mosse respinte.
 
-Prove: `tests/test_review_loss.py`, `tests/test_learning.py`, `web/tests/review-summary.spec.ts`.
+Prove: `tests/test_reach.py`, `tests/test_review_loss.py`, `tests/test_learning.py`, `web/tests/review-summary.spec.ts`.

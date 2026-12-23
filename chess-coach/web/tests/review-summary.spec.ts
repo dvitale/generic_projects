@@ -37,6 +37,7 @@ test('estimated performance reads the Lichess calibration and needs enough moves
 test('move classes separate errors from blunders that lose three points or allow mate',()=>{
   const move=(loss:number)=>classifyMove({loss,played:'e2e4',best:{pv:['d2d4']} as never,forced:false})
   expect([79,80,179,180,299,300,1200].map(move)).toEqual(['good','inaccuracy','inaccuracy','error','error','blunder','blunder'])
+  expect(classifyMove({loss:394,played:'e2e4',best:{pv:['d2d4']} as never,forced:false,hard:true})).toBe('hard')
   expect(classifyMove({loss:0,played:'e2e4',best:{pv:['d2d4']} as never,forced:false,missedMate:true})).toBe('missedMate')
   expect(classifyMove({loss:0,played:'e2e4',best:{pv:['d2d4']} as never,forced:true,missedMate:true})).toBe('forced')
 })

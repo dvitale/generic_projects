@@ -19,6 +19,7 @@ from . import insights
 from . import training_schedule
 from . import diagnosis
 from . import prevention_scope
+from .reach import within
 
 SAFE_CP = -100
 # A blunder costs at least this much expected score (points out of 100, Lichess curve, as in «Valuta la posizione») against
@@ -245,6 +246,8 @@ def init_schema(con):
     for name in ('last_shown_at', 'reach', 'reach_status', 'scope'):
         if name not in columns:
             con.execute(f'ALTER TABLE prevention_positions ADD COLUMN {name} TEXT')
+    if 'hard' not in columns:
+        con.execute('ALTER TABLE prevention_positions ADD COLUMN hard INTEGER NOT NULL DEFAULT 0')
 
 
 def seed_game(con, row, analysis, timestamp, reach=True):
@@ -267,6 +270,7 @@ def seed_game(con, row, analysis, timestamp, reach=True):
             con.execute('''INSERT OR IGNORE INTO prevention_positions
               (id,game_id,ply,initial_fen,history,original_move,due_at) VALUES(?,?,?,?,?,?,?)''',
                         (position_id, row['id'], ply, row['initial_fen'], history, uci, timestamp))
+            con.execute('UPDATE prevention_positions SET hard=? WHERE id=?', (int(not within(d)), position_id))
             stored = con.execute('SELECT reach FROM prevention_positions WHERE id=?', (position_id,)).fetchone()[0]
             if reach and (stored is None or json.loads(stored).get('version') != REACH_VERSION):
                 pending.append((position_id, (board.copy(stack=False), uci, d['actual'], level)))

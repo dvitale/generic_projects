@@ -9,7 +9,7 @@ test('Decision quality, optional similarity and judgment before feedback persist
   await page.goto('/')
   const quality=page.getByRole('region',{name:'Qualità delle decisioni'})
   await expect(quality).toBeVisible()
-  await expect(quality).toContainText('errori rilevanti')
+  await expect(quality).toContainText('alla tua portata')
   await expect(quality).toContainText('decisioni che conservano il vantaggio')
   expect(ratings).toBe(0)
   await expect(page.getByRole('region',{name:'Somiglianza con Maia'})).not.toBeVisible()

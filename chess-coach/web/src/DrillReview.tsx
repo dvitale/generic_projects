@@ -12,8 +12,8 @@ import {classifyMove,MoveClassIcon,moveClassInfo,type MoveClass} from './moveCla
 import type {Decision,Game} from './types'
 import OpeningStatus,{openingStatus} from './OpeningStatus'
 
-const kinds:MoveClass[]=['best','good','inaccuracy','error','blunder','missedMate']
-const critical:MoveClass[]=['inaccuracy','error','blunder','missedMate']
+const kinds:MoveClass[]=['best','good','inaccuracy','hard','error','blunder','missedMate']
+const critical:MoveClass[]=['inaccuracy','hard','error','blunder','missedMate']
 
 /** Drill review, as at the end of a Maia Chess drill: replay, evaluation chart, critical decisions, accuracy and Maia level. */
 export default function DrillReview({game,onGame,onReview,onAgain,onNext}:{game:Game;onGame:(g:Game)=>void;onReview:()=>void;onAgain:()=>void;onNext:()=>void}){

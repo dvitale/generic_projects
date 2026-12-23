@@ -27,7 +27,7 @@ La proposta si ricalcola ogni volta dalle partite salvate (`propose`), quindi no
 
 ## L'errore decisivo
 
-Dopo una partita non vinta, quando l'analisi è pronta, Gioca mostra la mossa che ha ceduto di più (fra errori rilevanti e matti mancati), con la risposta di Maia e le valutazioni. Finché manca il motivo, in Gioca con **Seria** selezionata la scacchiera mostra la tua mossa sbagliata e, con la freccia, la risposta; dopo la scelta torna alla posizione iniziale. Indichi con un clic il motivo; non serve rigiocarla. Il motivo più recente sceglie la domanda mostrata prima della partita successiva:
+Dopo una partita non vinta, quando l'analisi è pronta, Gioca mostra la mossa che ha ceduto di più: prima fra i blunder alla tua portata, poi fra gli altri errori e i matti mancati (vedi [giudizio-mosse.md](giudizio-mosse.md)), con la risposta di Maia e le valutazioni. Finché manca il motivo, in Gioca con **Seria** selezionata la scacchiera mostra la tua mossa sbagliata e, con la freccia, la risposta; dopo la scelta torna alla posizione iniziale. Indichi con un clic il motivo; non serve rigiocarla. Il motivo più recente sceglie la domanda mostrata prima della partita successiva:
 
 | Motivo | Prima di ogni mossa |
 |---|---|
@@ -39,7 +39,7 @@ Dopo una partita non vinta, quando l'analisi è pronta, Gioca mostra la mossa ch
 
 Sotto la tabella compare anche il numero di errori puniti su un pezzo che l'ultima mossa di Maia aveva appena messo sotto pressione (`overlooked`, vedi [cosa-e-cambiato.md](cosa-e-cambiato.md)).
 
-Il pannello mostra, per livello, vinte, patte, perse e gli errori rilevanti a partita (matti mancati compresi) nelle partite analizzate. In **Progressi**, «Partite serie» è un gruppo a parte: non entra più in «Partite».
+Il pannello mostra, per livello, vinte, patte, perse e gli errori alla tua portata a partita (matti mancati compresi, errori difficili esclusi) nelle partite analizzate. In **Progressi**, «Partite serie» è un gruppo a parte: non entra più in «Partite».
 
 ## API
 

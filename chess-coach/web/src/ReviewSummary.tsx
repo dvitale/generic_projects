@@ -7,7 +7,7 @@ import {evaluationSeries,type EvaluationPoint} from './evaluationSeries'
 import {gameAccuracy} from './accuracy'
 import {calibrationInfo,performanceFromAccuracy} from './performance'
 
-const kinds:MoveClass[]=['best','good','inaccuracy','error','blunder','missedMate']
+const kinds:MoveClass[]=['best','good','inaccuracy','hard','error','blunder','missedMate']
 
 function moveName(d:Decision){const f=d.fen.split(' ');return `${f[5]}${f[1]==='w'?'.':'…'} ${d.playedSan}`}
 
@@ -71,7 +71,7 @@ export default function ReviewSummary({game,cursor,onPosition}:{game:Game;cursor
   })
   const {points}=useMemo(()=>evaluationSeries(game),[game.initialFen,game.moves,game.analysis])
   const accuracy=useMemo(()=>gameAccuracy(game,points.filter(p=>p.position>=start),new Set(game.assistedPlies??[])),[points,start,game.initialFen,game.assistedPlies])
-  const marks=[...byPly.values()].filter(d=>d.ply>=start&&!assisted.has(d.ply)&&['inaccuracy','error','blunder','missedMate'].includes(classifyMove(d)))
+  const marks=[...byPly.values()].filter(d=>d.ply>=start&&!assisted.has(d.ply)&&['inaccuracy','hard','error','blunder','missedMate'].includes(classifyMove(d)))
   const current=byPly.get(cursor)
   const opening=game.opening,book=opening?.bookPlies??0
   // The name follows the board: the deepest named position reached by the one shown.
@@ -103,7 +103,7 @@ export default function ReviewSummary({game,cursor,onPosition}:{game:Game;cursor
     {reviewed&&<ol className="review-lines" aria-label="Scelte di Stockfish nella posizione mostrata">{lines.length?lines.map((e,i)=>{const s=whiteScore(e,mover)
       return <li key={i}><span className={`score-chip score-chip-${s.side}`}>{s.text}</span><span className="line-moves" title={lineText(current!,e.san)}>{lineText(current!,e.san)}</span></li>
     }):<li className="muted">{cursor>=game.moves.length?'Posizione finale: nessuna scelta da confrontare.':'Nessuna analisi per questa posizione.'}</li>}</ol>}
-    {current?.insight?.explanation&&<MistakeExplanation key={current.ply} explanation={current.insight.explanation}/>}
+    {current?.insight?.explanation&&<div className={`explained-${classifyMove(current)}`}><MistakeExplanation key={current.ply} explanation={current.insight.explanation}/></div>}
     {opening&&<p className="review-opening"><span className="review-opening-name" title={named?`${named.eco} · ${named.name}`:undefined}>{named?<><b>{named.eco}</b> {named.name}</>:<span className="muted">Apertura non ancora riconosciuta</span>}</span>
       {book>0&&<button className="quiet" onClick={()=>onPosition(book)} title="Ultima posizione della partita che ha un nome nel catalogo delle aperture di Lichess: da lì in poi le mosse sono tue">{cursor>book?'Fuori teoria dopo':'Teoria fino a'} {sanAt(book-1)}</button>}</p>}
     <ol className="review-moves" ref={list} aria-label="Elenco delle mosse">

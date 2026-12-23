@@ -25,7 +25,7 @@ def seed(client, color='w', source='pgn'):
 def test_quality_thresholds_and_mates():
     items=[{'best':evaluation(200),'actual':evaluation(200-loss),'loss':loss} for loss in (0,79,80,179,180)]
     result=learning.quality(items)
-    assert result=={'decisions':5,'sound':2,'inaccuracies':2,'errors':1,'missedMates':0,'advantages':5,'maintained':1}
+    assert result=={'decisions':5,'sound':2,'inaccuracies':2,'errors':1,'hardErrors':0,'missedMates':0,'advantages':5,'maintained':1}
     assert learning.quality([{'best':evaluation(0,mate=3),'actual':evaluation(0,mate=-2),'loss':20000}])['maintained']==0
     for cp,expected in [(-300,'much_worse'),(-101,'worse'),(-100,'equal'),(100,'equal'),(101,'better'),(300,'much_better')]:
         assert learning.category(evaluation(cp))==expected
@@ -125,7 +125,7 @@ def test_all_flagged_moves_match_counts_and_keep_custom_black_move_numbers(clien
     assert [m['moveNumber'] for m in data['flagged']]==[41,42,43,44]
     assert [m['ply'] for m in data['flagged']]==[0,2,4,6]
     assert all(m['color']=='b' for m in data['flagged'])
-    assert [m['kind'] for m in data['flagged']]==['inaccuracy','error','inaccuracy','error']
+    assert [m['kind'] for m in data['flagged']]==['inaccuracy','hard','inaccuracy','error']
     assert data['flagged'][-1]['lossCp'] is None
     items[0]['forced']=True
     with main.database() as con:

@@ -1,6 +1,6 @@
 import type {Decision} from './types'
 
-export type MoveClass='best'|'good'|'inaccuracy'|'error'|'blunder'|'missedMate'|'forced'
+export type MoveClass='best'|'good'|'inaccuracy'|'hard'|'error'|'blunder'|'missedMate'|'forced'
 /** What a move shows: its class, or the book for a theory move Stockfish has nothing against. */
 export type MoveMark=MoveClass|'book'
 
@@ -10,10 +10,12 @@ export function markMove(kind:MoveClass,inBook:boolean):MoveMark{
 }
 
 /** Backend thresholds for inaccuracies and errors (80 and 180 centipawns); 300 or more is a blunder. The loss is on the
- * capped outcome scale (review_loss: beyond ±600 the game is decided); a mate in 1–2 not played is its own class. */
-export function classifyMove(d:Pick<Decision,'loss'|'played'|'best'|'forced'|'missedMate'>):MoveClass{
+ * capped outcome scale (review_loss: beyond ±600 the game is decided); a mate in 1–2 not played is its own class,
+ * and so is an error out of the player's reach (backend/reach.py), whatever its loss. */
+export function classifyMove(d:Pick<Decision,'loss'|'played'|'best'|'forced'|'missedMate'|'hard'>):MoveClass{
   if(d.forced)return 'forced'
   if(d.missedMate)return 'missedMate'
+  if(d.hard)return 'hard'
   if(d.loss>=300)return 'blunder'
   if(d.loss>=180)return 'error'
   if(d.loss>=80)return 'inaccuracy'
@@ -25,6 +27,7 @@ export const moveClassInfo:Record<MoveMark,{symbol:string;label:string}>={
   best:{symbol:'★',label:'Scelta di Stockfish'},
   good:{symbol:'✓',label:'Buona scelta'},
   inaccuracy:{symbol:'?!',label:'Imprecisione'},
+  hard:{symbol:'?',label:'Errore difficile'},
   error:{symbol:'?',label:'Errore rilevante'},
   blunder:{symbol:'??',label:'Errore grave'},
   missedMate:{symbol:'#?',label:'Matto mancato'},

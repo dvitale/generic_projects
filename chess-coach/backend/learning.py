@@ -43,6 +43,8 @@ def quality(items):
     return {'decisions': len(items), 'sound': sum(d['loss'] < INACCURACY_CP for d in plain),
             'inaccuracies': sum(INACCURACY_CP <= d['loss'] < ERROR_CP for d in plain),
             'errors': sum(d['loss'] >= ERROR_CP for d in plain),
+            # Part of the errors: those out of the player's reach (backend/reach.py).
+            'hardErrors': sum(bool(d.get('hard')) for d in plain),
             'missedMates': len(items) - len(plain),
             'advantages': len(opportunities),
             'maintained': sum(value(d['actual']) >= 150 for d in opportunities)}
@@ -58,10 +60,10 @@ def game_quality(con, row):
         board = chess.Board(d['fen'])
         marked.append({'ply': d['ply'], 'san': d['playedSan'], 'moveNumber': board.fullmove_number,
                         'color': 'w' if board.turn else 'b',
-                        'kind': 'missed-mate' if d.get('missedMate') else 'error' if d['loss'] >= ERROR_CP else 'inaccuracy',
+                        'kind': 'missed-mate' if d.get('missedMate') else 'hard' if d.get('hard') else 'error' if d['loss'] >= ERROR_CP else 'inaccuracy',
                         'lossCp': d['loss'] if d['best'].get('mate') is None and d['actual'].get('mate') is None else None})
     return {**quality(items), 'flagged': marked, 'ready': bool(row['analysis']) and row['analysis_version'] == len(json.loads(row['moves'])),
-            'moments': [{'ply':d['ply'],'san':d['playedSan'],'loss':d['loss'],'label':d['label']} for d in sorted(items,key=lambda d:-severity(d))[:3] if flagged(d)]}
+            'moments': [{'ply':d['ply'],'san':d['playedSan'],'loss':d['loss'],'label':d['label'],'hard':bool(d.get('hard'))} for d in sorted(items,key=lambda d:(bool(d.get('hard')),-severity(d)))[:3] if flagged(d)]}
 
 
 def records(con):

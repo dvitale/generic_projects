@@ -135,6 +135,8 @@ def init_db():
         migrate_exercise_positions(con)
         if 'clarity' not in {r[1] for r in con.execute('PRAGMA table_info(exercises)')}:
             con.execute('ALTER TABLE exercises ADD COLUMN clarity TEXT')  # the verdict of backend/clarity.py, JSON
+        if 'hard' not in {r[1] for r in con.execute('PRAGMA table_info(exercises)')}:
+            con.execute('ALTER TABLE exercises ADD COLUMN hard INTEGER NOT NULL DEFAULT 0')  # out of reach, backend/reach.py
         columns = {r[1] for r in con.execute("PRAGMA table_info(attempts)")}
         for name, declaration in {"session_id": "TEXT", "is_first": "INTEGER NOT NULL DEFAULT 0", "exposure": "TEXT NOT NULL DEFAULT 'legacy'"}.items():
             if name not in columns:
@@ -1250,14 +1252,18 @@ def migrate_exercise_positions(con):
 
 def retire_obsolete_exercises(con):
     """Puzzles whose game decisions no longer make a puzzle under the current rule (load_analysis rescores them:
-    both moves beyond the outcome cap, or only an inaccuracy) leave the rotation; a mistake there in a later game brings them back."""
-    verdicts = {}
+    both moves beyond the outcome cap, or only an inaccuracy) leave the rotation; a mistake there in a later game brings them back.
+    The others learn whether the error was hard (backend/reach.py): it is only if it was in every game."""
+    verdicts, hard = {}, {}
     for row in con.execute("""SELECT g.id,g.analysis FROM games g WHERE g.analysis IS NOT NULL
                               AND g.id IN (SELECT s.game_id FROM exercise_sources s JOIN exercises e ON e.id=s.exercise_id WHERE e.retired IS NULL)"""):
         for d in load_analysis(row['analysis']).get('decisions', []):
             verdicts[(row['id'], d['ply'])] = puzzle_worthy(d)
+            hard[(row['id'], d['ply'])] = d['hard']
     for ex in con.execute('SELECT id FROM exercises WHERE retired IS NULL').fetchall():
-        judged = [verdicts.get((s['game_id'], s['ply'])) for s in con.execute('SELECT game_id,ply FROM exercise_sources WHERE exercise_id=?', (ex['id'],))]
+        sources = [(s['game_id'], s['ply']) for s in con.execute('SELECT game_id,ply FROM exercise_sources WHERE exercise_id=?', (ex['id'],))]
+        judged = [verdicts.get(s) for s in sources]
+        con.execute('UPDATE exercises SET hard=? WHERE id=?', (int(bool(sources) and all(hard.get(s) for s in sources)), ex['id']))
         # Only a puzzle whose every known occurrence is judged, and none a mistake any more.
         if judged and None not in judged and not any(judged):
             con.execute("UPDATE exercises SET retired='obsolete' WHERE id=?", (ex['id'],))
@@ -1320,20 +1326,20 @@ def store_exercise(con, snapshot, moves, item, timestamp, found=None):
     history = moves[:item['ply']]
     key = position_key(reconstruct(snapshot['initial_fen'], history))
     values = (item['best']['pv'][0], item['loss'], item['theme'])
-    verdict = json.dumps(found) if found else None
+    verdict, hard = json.dumps(found) if found else None, int(bool(item.get('hard')))
     existing = con.execute("SELECT * FROM exercises WHERE position_key=? AND retired IS NOT 'duplicate' ORDER BY rowid LIMIT 1", (key,)).fetchone()
     if existing is None:
-        con.execute("""INSERT INTO exercises(id,game_id,ply,initial_fen,history,theme,best_move,loss,due_at,position_key,clarity)
-          VALUES(?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(game_id,ply) DO UPDATE SET
-          best_move=excluded.best_move,loss=excluded.loss,theme=excluded.theme,position_key=excluded.position_key,
+        con.execute("""INSERT INTO exercises(id,game_id,ply,initial_fen,history,theme,best_move,loss,due_at,position_key,clarity,hard)
+          VALUES(?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(game_id,ply) DO UPDATE SET
+          best_move=excluded.best_move,loss=excluded.loss,theme=excluded.theme,position_key=excluded.position_key,hard=excluded.hard,
           clarity=COALESCE(excluded.clarity,clarity)""",
                     (f"{snapshot['id']}:{snapshot['revision']}:{item['ply']}", snapshot['id'], item['ply'], snapshot['initial_fen'],
-                     json.dumps(history), item['theme'], *values[:2], timestamp, key, verdict))
+                     json.dumps(history), item['theme'], *values[:2], timestamp, key, verdict, hard))
         ex_id = con.execute('SELECT id FROM exercises WHERE game_id=? AND ply=?', (snapshot['id'], item['ply'])).fetchone()[0]
         con.execute('INSERT OR REPLACE INTO exercise_sources VALUES(?,?,?,?)', (ex_id, snapshot['id'], item['ply'], timestamp))
         return ex_id
     known = con.execute('SELECT exercise_id FROM exercise_sources WHERE game_id=? AND ply=?', (snapshot['id'], item['ply'])).fetchone()
-    con.execute('UPDATE exercises SET best_move=?,loss=?,theme=?,clarity=COALESCE(?,clarity) WHERE id=?', (*values, verdict, existing['id']))
+    con.execute('UPDATE exercises SET best_move=?,loss=?,theme=?,hard=min(hard,?),clarity=COALESCE(?,clarity) WHERE id=?', (*values, hard, verdict, existing['id']))
     if known is None or known[0] != existing['id']:
         # A repeated mistake: the puzzle was not learnt, even if it had left the rotation.
         con.execute('INSERT OR REPLACE INTO exercise_sources VALUES(?,?,?,?)', (existing['id'], snapshot['id'], item['ply'], timestamp))
@@ -1420,8 +1426,8 @@ def listed_exercises(con, timestamp):
         EXISTS(SELECT 1 FROM attempts a WHERE a.exercise_id=e.id) AS tried
         FROM exercises e JOIN games g ON g.id=e.game_id WHERE e.retired IS NULL
         ORDER BY e.due_at<=? DESC, e.last_shown_at IS NOT NULL, e.last_shown_at, e.due_at''', (timestamp,)).fetchall()
-    # A new puzzle already opened keeps its place, then the costliest.
-    fresh = sorted((r for r in rows if not r['tried']), key=lambda r: (r['last_shown_at'] is None, -r['loss']))
+    # A new puzzle already opened keeps its place, then the costliest; the errors out of reach last.
+    fresh = sorted((r for r in rows if not r['tried']), key=lambda r: (r['last_shown_at'] is None, r['hard'], -r['loss']))
     released = {r['id'] for r in fresh[:training_schedule.new_puzzle_quota(con, timestamp)]}
     start = training_schedule.day_start(con, timestamp)
     due = [r for r in rows if r['tried'] and r['due_at'] <= timestamp and not (r['last_shown_at'] and r['last_shown_at'] >= start)]

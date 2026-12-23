@@ -134,10 +134,11 @@ def plan(con, timestamp):
             rows.append({'kind':kind,'id':r['id'],'gameId':r['game_id'],'ply':r['ply'],
               'title':numbered(r['game_title'],r['game_number']),'theme':r['theme'] if kind=='puzzle' else 'Evita il blunder',
               'stage':r['streak'],'dueAt':r['due_at'],'readyAt':ready_at,'new':not r['reviews'] and r['streak']==0,
-              'loss':r['loss'] if kind=='puzzle' else None})
+              'loss':r['loss'] if kind=='puzzle' else None,'hard':bool(r['hard'])})
     for provider in PROVIDERS:rows.extend(provider(con))
-    # Among the new positions the puzzles come last, the costliest first as in the Puzzle list.
-    rows.sort(key=lambda r:(r['new'],r['new'] and r['kind']=='puzzle',-(r.get('loss') or 0) if r['new'] else 0,r['readyAt'],r['id']))
+    # Among the new positions the errors out of reach (backend/reach.py) come last, before them the puzzles, the costliest
+    # first as in the Puzzle list.
+    rows.sort(key=lambda r:(r['new'],r['new'] and bool(r.get('hard')),r['new'] and r['kind']=='puzzle',-(r.get('loss') or 0) if r['new'] else 0,r['readyAt'],r['id']))
     ready=[r for r in rows if r['readyAt']<=timestamp]
     # Do not prescribe the same decision twice through puzzle and prevention.
     queue=[];positions=set();new_count=0
@@ -162,7 +163,8 @@ def plan(con, timestamp):
             if r in queue or identity in positions or (r['kind'],r['id']) in seen_today:continue
             if limited and sum(q['kind']==r['kind'] for q in queue)>=share:continue
             # One new position of each kind before a second one, or one kind would always take them all.
-            if limited and r['new'] and any(q['new'] and q['kind']==r['kind'] for q in queue):continue
+            # A hard one waits for the second round: it never takes the place of one within reach.
+            if limited and r['new'] and (r.get('hard') or any(q['new'] and q['kind']==r['kind'] for q in queue)):continue
             if r['new'] and new_count+new_done>=new_limit:continue
             if r['new'] and r['kind']=='puzzle' and r['loss']<PLAN_LOSS:continue
             queue.append(r);positions.add(identity);new_count+=int(r['new'])

@@ -1,7 +1,7 @@
 import {useEffect,useState} from 'react'
 import {api} from './api'
 
-export type Serious={level:number;points:number;played:number;moved:'up'|'down'|null;window:number;needed:number;ladder:number[];rule:string|null;last:{id:string;number:number|null;state:'analyzing'|'cause'|'done';cause:Cause|null;error:{ply:number;label:string;before:string;after:string;reply:string|null;fen:string;move:string;replyMove:string|null;mark:'missedMate'|'blunder'|'error';color:'w'|'b'}|null}|null;open:{id:string;number:number|null;elo:number}|null;levels:{level:number;games:number;wins:number;draws:number;losses:number;analyzed:number;errors:number;overlooked:number}[]}
+export type Serious={level:number;points:number;played:number;moved:'up'|'down'|null;window:number;needed:number;ladder:number[];rule:string|null;last:{id:string;number:number|null;state:'analyzing'|'cause'|'done';cause:Cause|null;error:{ply:number;label:string;before:string;after:string;reply:string|null;fen:string;move:string;replyMove:string|null;mark:'missedMate'|'hard'|'blunder'|'error';color:'w'|'b'}|null}|null;open:{id:string;number:number|null;elo:number}|null;levels:{level:number;games:number;wins:number;draws:number;losses:number;analyzed:number;errors:number;overlooked:number}[]}
 type Cause='threat'|'calculation'|'plan'
 const causes:[Cause,string][]=[['threat','Non ho visto la minaccia'],['calculation','Ho calcolato male'],['plan','Non sapevo cosa fare']]
 const it=(n:number)=>String(n).replace('.',',')
@@ -45,7 +45,7 @@ export default function SeriousSetup({data,level,onLevel,current,disabled,onResu
     <div className="chip-row" role="group" aria-label="Livello della partita seria">{data.ladder.map(value=><button key={value} className="chip" aria-pressed={level===value} onClick={()=>onLevel(value===data.level?null:value)}>{value}</button>)}</div>
     <p className="serious-proposal"><strong>Livello proposto: {data.level}.</strong> {data.moved==='up'?'Hai superato il livello precedente. ':data.moved==='down'?'Un gradino più in basso, per giocare partite equilibrate. ':''}{data.played?`Hai ${it(data.points)} punti in ${data.played} ${data.played===1?'partita':'partite'}: con`:'Con'} {data.needed} punti nelle ultime {data.window} sali; se ne prende {data.needed} Maia, scendi.{level!==data.level&&` Se giochi a ${level}, il conto riparte da lì.`}</p>
     {data.levels.length>0&&<table className="review-table serious-results"><caption className="sr-only">Risultati delle partite serie per livello</caption>
-      <thead><tr><th>Livello</th><th>Vinte · patte · perse</th><th title="Errori rilevanti e matti mancati, nelle partite analizzate">Errori a partita</th></tr></thead>
+      <thead><tr><th>Livello</th><th>Vinte · patte · perse</th><th title="Errori alla tua portata e matti mancati, nelle partite analizzate: quelli difficili non contano">Errori a partita</th></tr></thead>
       <tbody>{data.levels.map(l=><tr key={l.level}><td>{l.level}</td><th>{l.wins} · {l.draws} · {l.losses}</th><td>{l.analyzed?it(Math.round(10*l.errors/l.analyzed)/10):'—'}</td></tr>)}</tbody></table>}
     {data.levels.some(l=>l.overlooked>0)&&<p className="footnote">Errori puniti su un pezzo che l’ultima mossa di Maia aveva appena messo sotto pressione: {data.levels.filter(l=>l.analyzed).map(l=>`${l.overlooked} in ${l.analyzed} ${l.analyzed===1?'partita':'partite'} a ${l.level}`).join(' · ')}.</p>}
   </div>

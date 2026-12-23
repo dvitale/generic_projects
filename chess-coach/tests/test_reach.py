@@ -1,0 +1,79 @@
+import json
+
+import chess
+import pytest
+from test_coach import client, seed_exercise
+from backend import engine, learning, main, reach, serious, training_schedule
+
+
+def decision(fen, played, best, actual, cp, mate=None, best_mate=None):
+    d = {'ply': 0, 'fen': fen, 'played': played, 'playedSan': chess.Board(fen).san(chess.Move.from_uci(played)), 'theme': '', 'forced': False,
+         'best': {'cp': cp[0], 'mate': best_mate, 'pv': best.split(), 'san': []}, 'actual': {'cp': cp[1], 'mate': mate, 'pv': actual.split(), 'san': []}}
+    return engine.rescore(d)
+
+
+# From the player's serious games: number and move of each.
+QC1 = ('r1bq1rk1/ppp2ppp/2n1p3/8/2PP1B2/P1n1PN1P/5PP1/R2QKB1R w KQ - 1 12', 'd1c1', 'd1c2 e6e5 d4e5', 'd1c1 c3e4 f1d3 e4f6 c4c5', (707, 206))
+C4 = ('r1bq1rk1/ppp2ppp/2n1p3/3n4/3P1B2/P1P1PN1P/5PP1/R2QKB1R w KQ - 0 11', 'c3c4', 'f4g3 d5c3 d1c2', 'c3c4 d5f4 e3f4 d8f6 g2g3', (136, -96))
+RXC2 = ('r4rk1/5ppp/p7/5b2/R6N/1PN4P/1PnR1KP1/8 w - - 0 24', 'd2c2', 'h4f5 f8d8 d2e2', 'd2c2 f5c2 a4a3 f8b8', (777, -598))
+QF3 = ('3r2k1/1Q6/4b3/2P5/3q4/r5P1/4B1PN/2R2R1K w - - 0 34', 'b7f3', 'b7e7 a3e3 f1f4', 'b7f3 a3f3 e2f3 g8g7', (1024, 103))
+H3 = ('rnbqkb1r/pp1ppppp/2p5/4P3/3P2n1/8/PPP2PPP/RNBQKBNR w KQkq - 1 4', 'h2h3', 'd1g4 d7d6 g4f4', 'h2h3 g4h6 g1f3 d7d6', (773, 176))
+
+
+@pytest.mark.parametrize('case,hard', [(QC1, True), (C4, True), (RXC2, False), (QF3, False), (H3, False)])
+def test_an_error_is_hard_when_nothing_is_lost_or_missed_at_once(case, hard):
+    assert decision(*case)['hard'] is hard
+
+
+def test_mates_are_within_reach_and_small_losses_are_no_errors():
+    nf5 = ('rnb1k1r1/ppp2nqp/3p1p2/4p3/2BPP2N/8/PPPQ1PPP/RN3RK1 w q - 6 11', 'h4f5', 'f2f4 e5d4', 'h4f5 g7g2', (423, 0))
+    assert not decision(*nf5, mate=-1)['hard']
+    assert not decision(*QC1[:4], (707, 206), best_mate=2)['hard']
+    assert not decision(*QC1[:4], (300, 206))['hard']
+    # A stored decision without a line to read is never called hard.
+    assert engine.rescore({'best': {'cp': 500, 'mate': None}, 'actual': {'cp': 0, 'mate': None}})['hard'] is False
+
+
+def test_quality_and_the_serious_game_count_and_choose_the_errors_within_reach(client):
+    # The hard error comes first and loses as much as the other: the reason is asked on the one within reach.
+    hard, near = decision(*QC1), decision(*RXC2)
+    items = [{**hard, 'ply': 22}, {**near, 'ply': 46}]
+    quality = learning.quality(items)
+    assert (quality['errors'], quality['hardErrors']) == (2, 1)
+    row = {'player_color': 'w', 'analysis': json.dumps({'decisions': items}), 'analysis_version': 0, 'moves': '[]'}
+    assert (serious.decisive(row)['ply'], serious.decisive(row)['mark']) == (46, 'blunder')
+    row['analysis'] = json.dumps({'decisions': items[:1]})
+    assert serious.decisive(row)['mark'] == 'hard'
+
+
+def test_new_puzzles_of_hard_errors_come_last(client, monkeypatch):
+    seed_exercise()
+    with main.database() as con:
+        ex = con.execute("SELECT * FROM exercises WHERE id='ex'").fetchone()
+        con.execute("UPDATE exercises SET loss=1200,hard=1 WHERE id='ex'")
+        for i in (1, 2):
+            con.execute('INSERT INTO exercises(id,game_id,ply,initial_fen,history,theme,best_move,loss,due_at) VALUES(?,?,?,?,?,?,?,?,?)',
+                        (f'near{i}', 'seed', i, ex['initial_fen'], '[]', 'T', ex['best_move'], 300 + i, ex['due_at']))
+        # Even a hard position of the other kind leaves its place to the second puzzle within reach.
+        con.execute('INSERT INTO prevention_positions(id,game_id,ply,initial_fen,history,original_move,due_at,hard) VALUES(?,?,?,?,?,?,?,1)',
+                    ('bp', 'seed', 9, ex['initial_fen'], '[]', 'g6g8', ex['due_at']))
+        assert {q['id'] for q in training_schedule.plan(con, main.now())['queue']} == {'near1', 'near2'}
+        monkeypatch.setenv('CHESS_COACH_NEW_PUZZLE_LIMIT', '2')
+        listed, waiting, _ = main.listed_exercises(con, main.now())
+        assert {r['id'] for r in listed} == {'near1', 'near2'} and waiting == 1
+
+
+def test_a_puzzle_is_hard_only_if_it_was_in_every_game(client):
+    seed_exercise()
+    with main.database() as con:
+        near, hard = decision(*RXC2), decision(*QC1)
+        for ident, d in (('g1', hard), ('g2', near)):
+            con.execute('''INSERT INTO games(id,initial_fen,moves,player_color,elo,title,created_at,analysis,analysis_version,source)
+                           VALUES(?,?,'[]','w',800,?,'2026-12-23',?,0,'maia')''', (ident, d['fen'], ident, json.dumps({'decisions': [d]})))
+        con.execute("DELETE FROM exercise_sources WHERE exercise_id='ex'")
+        con.execute("INSERT INTO exercise_sources VALUES('ex','g1',0,'2026-12-23')")
+        main.retire_obsolete_exercises(con)
+        assert con.execute("SELECT hard FROM exercises WHERE id='ex'").fetchone()[0] == 1
+        con.execute("INSERT INTO exercise_sources VALUES('ex','g2',0,'2026-12-23')")
+        main.retire_obsolete_exercises(con)
+        assert con.execute("SELECT hard FROM exercises WHERE id='ex'").fetchone()[0] == 0
