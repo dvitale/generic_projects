@@ -17,7 +17,8 @@ Fino al 3 novembre 2026 la perdita era la differenza grezza in centesimi tra la 
   - dopo la mossa c'è un matto contro in 3 mosse o meno;
   - la risposta, con le catture che la seguono subito, toglie almeno 2 punti di materiale;
   - la risposta è una **forchetta con scacco**: un pezzo dà scacco, il re si sposta e lo stesso pezzo cattura, con almeno 2 punti di materiale persi (nella #280 6. a3 Nc2+ 7. Kd2 Nxa1). Aggiunta il 23 dicembre 2026: nelle partite contro Maia e nei drill ha portato alla portata 7 errori difficili su 280. Se dopo lo scacco cattura un altro pezzo, l'errore resta difficile;
-  - la mossa migliore era una presa che ne guadagnava subito almeno 2.
+  - la mossa migliore era una presa che ne guadagnava subito almeno 2;
+  - la mossa migliore era una forchetta con scacco che ne guadagnava almeno 2, e non l'hai vista (nella #291 12. Qxe7+ invece di 12. Qc8+ e 13. Qxb7). Aggiunta il 23 dicembre 2026: 8 errori difficili su 293 sono passati alla portata.
 
   Si calcola alla lettura dalle varianti salvate, quindi vale anche per le partite già analizzate. Serve a non mescolare le sviste con le occasioni che solo il motore vede: nella #272 12. Qc1 salvava la donna attaccata, ma 12. Qc2 intrappolava anche il cavallo. Sulle partite contro Maia del 23 dicembre 2026 gli errori difficili erano 260 su 513. Limiti: guarda materiale e matti, non la difficoltà vera; un solo pedone perso resta fra i difficili. Le imprecisioni sono in grigio.
 

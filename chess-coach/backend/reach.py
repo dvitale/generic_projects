@@ -25,21 +25,24 @@ def gained(fen, line, plies):
     return material(board, color) - start
 
 
-def forked(fen, line):
-    """The reply gives check and, once the king has answered, the same piece captures: material lost one move later."""
-    if len(line) < 4:
+def forks(fen, line, first):
+    """The move at index `first` of the line gives check and, once the king has answered, the same piece captures."""
+    if len(line) < first + 3:
         return False
-    board, (played, check, answer, capture) = chess.Board(fen), map(chess.Move.from_uci, line[:4])
-    board.push(played)
+    board, moves = chess.Board(fen), [chess.Move.from_uci(uci) for uci in line[:first + 3]]
+    for move in moves[:first]:
+        board.push(move)
+    check, answer, capture = moves[first:]
     if capture.from_square != check.to_square or not board.gives_check(check):
         return False
     board.push(check)
     board.push(answer)
-    return board.is_capture(capture) and gained(fen, line, 4) <= -MATERIAL
+    return board.is_capture(capture)
 
 
 def within(d):
-    """The reply mates soon, wins material at once or forks with check, or a short mate or material was there to take. Without a line to read, True."""
+    """The reply mates soon, wins material at once or forks with check, or a short mate, material or a fork with check was there to
+    take. Without a line to read, True."""
     best, actual = d['best'], d['actual']
     if not d.get('fen') or not best.get('pv') or not actual.get('pv'):
         return True
@@ -53,7 +56,10 @@ def _within(fen, best_mate, mate, best, actual):
     if mate is not None and -MATED_IN <= mate < 0:
         return True
     lost = gained(fen, actual, 2)
-    if lost <= -MATERIAL or forked(fen, actual):
+    if lost <= -MATERIAL or forks(fen, actual, 1) and gained(fen, actual, 4) <= -MATERIAL:
         return True
-    taken = gained(fen, best, 1)
-    return chess.Board(fen).is_capture(chess.Move.from_uci(best[0])) and taken >= MATERIAL and taken - lost >= MATERIAL
+    # What the best move took: at once, or one move later with a fork.
+    taken = [gained(fen, best, 1)] if chess.Board(fen).is_capture(chess.Move.from_uci(best[0])) else []
+    if forks(fen, best, 0):
+        taken.append(gained(fen, best, 3))
+    return any(t >= MATERIAL and t - lost >= MATERIAL for t in taken)
