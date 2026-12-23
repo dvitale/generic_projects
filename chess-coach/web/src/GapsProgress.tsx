@@ -40,7 +40,7 @@ export default function GapsProgress({onStudy,onPuzzle}:{onStudy:()=>void;onPuzz
       <b>{g.solved} / {g.total} <small>atteso {pct(g.expected)}</small></b></div>
     <div className="bar-track" aria-hidden="true"><span style={{width:`${Math.max(2,g.rate*100)}%`}}/></div>
     {g.status==='confirmed'?<p className="footnote">{families[g.family].note}{' '}
-      {!g.theme?'Per questo tipo di mossa non ci sono problemi Lichess adatti: allenalo in Trova un’alternativa.'
+      {!g.theme?'Per questo tipo di mossa non ci sono problemi Lichess adatti: allenalo nei Puzzle nati dalle tue partite.'
       :data!.path?null:!data!.problemsAvailable?'Il percorso usa i problemi Lichess: installali con make puzzles.'
       :<button disabled={busy} onClick={()=>void begin(g.key)}>Inizia il percorso di studio</button>}</p>
     :<p className="footnote">Da osservare: servono ancora {g.missing} {g.missing===1?'caso':'casi'} per confermarla.</p>}

@@ -28,7 +28,7 @@ Una lacuna superata con un percorso riparte da zero: contano solo i casi success
 
 ## Il percorso di studio
 
-Uno solo alla volta (`study_paths`). Il tema Lichess allenato è il tema stesso per i Problemi; per i Puzzle è il più vicino al tipo di soluzione: `quietMove` per le mosse tranquille, `defensiveMove` per la profilassi, `long` per le soluzioni forzanti (calcolo di sequenze). Il miglioramento posizionale non ha problemi Lichess adatti: la scheda rimanda a Trova un'alternativa. I finali usano `endgame`.
+Uno solo alla volta (`study_paths`). Il tema Lichess allenato è il tema stesso per i Problemi; per i Puzzle è il più vicino al tipo di soluzione: `quietMove` per le mosse tranquille, `defensiveMove` per la profilassi, `long` per le soluzioni forzanti (calcolo di sequenze). Il miglioramento posizionale non ha problemi Lichess adatti: la scheda rimanda ai Puzzle nati dalle tue partite. I finali usano `endgame`.
 
 1. **Lezione:** come si riconosce lo schema e la domanda da farsi (testi fissi per tema, in `LESSONS`), con una delle tue posizioni non risolte e la sua soluzione.
 2. **Serie a tema:** 8 problemi con il tema, il primo 200 punti sotto il tuo rating, poi 50 in più a ogni problema fino a 100 sopra. Si preferiscono i problemi mai visti.

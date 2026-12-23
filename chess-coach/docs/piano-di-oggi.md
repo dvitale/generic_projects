@@ -23,7 +23,7 @@ La riga **Oggi** sta in cima a **Gioca** (non durante una partita) e ad **Allena
 
 ## Le sezioni
 
-Nel menu restano Allenamento, Gioca, Rivedi, Puzzle, Cosa è cambiato?, È sicura?, Blunder prevention, Drill, Progressi e Partite. Trova un'alternativa, Problemi, Mossa per mossa, Studio, Valuta la posizione e Visualizza sono nel gruppo **Altri esercizi**, chiuso finché non lo apri o non sei in una di quelle sezioni. Funzioni, dati e collegamenti dalle altre pagine non cambiano. Sul telefono il gruppo è dentro **Altro**.
+Nel menu restano Allenamento, Gioca, Rivedi, Puzzle, Cosa è cambiato?, È sicura?, Blunder prevention, Drill, Progressi e Partite. Problemi, Mossa per mossa, Studio, Valuta la posizione e Visualizza sono nel gruppo **Altri esercizi**, chiuso finché non lo apri o non sei in una di quelle sezioni. Funzioni, dati e collegamenti dalle altre pagine non cambiano. «Trova un'alternativa» («Qui mi sento bloccato») è stata tolta il 23 dicembre 2026: in due mesi quattro momenti segnati e nessuna mossa provata. Le tabelle `stuck_episodes` e `stuck_attempts` restano nei database esistenti, inutilizzate. Sul telefono il gruppo è dentro **Altro**.
 
 Il «Piano di 25 minuti» di Progressi non c'è più: era un testo fisso.
 

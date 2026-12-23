@@ -38,7 +38,7 @@ si calcola nello stesso modo per i due colori. **Ciò che si mostra** è invece 
 avanti il Bianco, negativo se è avanti il Nero, chiunque muova. La conversione si fa solo nel testo:
 
 - interfaccia: `web/src/evalText.ts` (`objectiveScore(score, chi muove)`), usata da lezioni, «Segui la
-  partita», Rivedi, Trova un’alternativa, confronto e storico degli errori, Blunder prevention, diagnosi e tutor dello
+  partita», Rivedi, confronto e storico degli errori, Blunder prevention, diagnosi e tutor dello
   Studio;
 - backend: `engine.objective(score, white)` e `LOSS_NOTE`, per i testi generati (spiegazioni, quiz, regole).
 
@@ -55,7 +55,7 @@ Le analisi salvate vengono rivalutate alla lettura (`load_analysis`): perdita, m
 
 ## Cosa non cambia
 
-Blunder prevention e *Trova un'alternativa* hanno criteri propri, già legati alla soglia di sicurezza (−1,00) e alla probabilità di vittoria: non usano questa regola.
+Blunder prevention ha un criterio proprio, già legato alla soglia di sicurezza (−1,00) e alla probabilità di vittoria: non usa questa regola.
 
 ## Limiti noti
 

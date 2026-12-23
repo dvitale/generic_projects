@@ -766,9 +766,6 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .board-toolbar button.play-from{flex:0 0 auto;padding:6px 14px;font-size:var(--fs-sm);font-weight:700;background:var(--accent);color:#fff;white-space:nowrap}
 .board-toolbar button.play-from:hover:not(:disabled){background:var(--accent);filter:brightness(1.12)}
 /* Compact like «Gioca da qui», at most two lines: the toolbar's arrow style made it wrap on three lines and the review page scroll. */
-.board-toolbar .stuck-control{flex:0 0 auto}
-.board-toolbar button.stuck-button{flex:0 0 auto;max-width:132px;padding:4px 10px;font-size:var(--fs-sm);font-weight:700;line-height:1.15;background:var(--accent-soft)}
-.board-toolbar button.stuck-button:hover:not(:disabled){background:var(--accent-soft);filter:brightness(.96)}
 .review-controls .review-step small{white-space:nowrap}
 .play-history-actions{display:flex;flex-wrap:wrap;gap:8px}
 .flip-button[aria-pressed=true]{background:var(--surface-3)}
@@ -921,44 +918,7 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .next-opponent{font-size:var(--fs-sm)}
 .engine-change-notice{padding:10px;border-left:3px solid var(--accent);background:var(--surface);font-size:var(--fs-sm)}
 
-/* Trova un’alternativa */
-.stuck-control{position:relative;display:inline-flex}
-.stuck-button{border-color:var(--accent);color:var(--accent-ink);background:var(--accent-soft)}
-.stuck-menu{position:absolute;z-index:20;bottom:calc(100% + 6px);left:0;display:grid;gap:6px;min-width:240px;padding:8px;background:var(--surface);border:1px solid var(--border-strong);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
-.stuck-menu button{display:grid;text-align:left;gap:2px}
-.stuck-menu small{font-weight:400;font-size:var(--fs-sm);opacity:.85}
-.stuck-error{font-size:var(--fs-sm);color:var(--error)}
-.review-controls .stuck-menu{bottom:auto;top:calc(100% + 6px)}
 .hint-square{box-shadow:inset 0 0 0 4px #e0a800}
-.help-meter{display:flex;align-items:center;gap:4px;flex-wrap:wrap;margin:6px 0}
-.help-meter span{width:22px;height:8px;border-radius:4px;background:var(--surface-3)}
-.help-meter span:first-child{display:none}
-.help-meter span.used{background:var(--mc-hard)}
-.help-meter small{margin-left:6px;color:var(--text-2)}
-.alternative-questions fieldset{border:0;padding:0;margin:0 0 12px}
-.alternative-questions legend{font-weight:650;margin-bottom:6px}
-.alternative-questions input,.alternative-questions textarea{width:100%;margin-top:6px}
-.alternative-hint{border-left:3px solid var(--mc-hard);padding:6px 10px;margin:8px 0;background:var(--surface-2)}
-.alternative-hint p{margin:4px 0 0}
-.alternative-explanation{padding-left:20px;line-height:1.55}
-.alternative-explanation li{margin-bottom:6px}
-.alternative-lost{border-left:3px solid var(--mc-error);padding:6px 10px;background:var(--surface-2)}
-.alternative-attempts,.alternative-links,.alternative-recurrence{padding-left:18px;line-height:1.6}
-.alternative-prediction{font-size:var(--fs-sm)}
-.alternative-home{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));margin-top:14px;align-items:start}
-.alternative-steps{padding-left:20px;line-height:1.6}
-.alternative-list{display:grid;gap:8px}
-.alternative-list>button{display:grid;grid-template-columns:64px 1fr;gap:10px;text-align:left;align-items:center}
-.alternative-list .mini-board{width:64px}
-.alternative-list span{display:grid;gap:2px}
-.alternative-list small{color:var(--text-2);font-weight:400}
-.alternative-steps-bar{justify-content:center}
-.alternative-windows{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
-.alternative-window{padding:10px;border:1px solid var(--border);border-radius:8px}
-.alternative-window h4{margin:0 0 4px}
-.kind-positional{background:#e6ecf7;color:#1f3f73}.kind-mixed{background:#f3ebdc;color:#5b4210}
-@media(max-width:680px){.stuck-control .stuck-menu{position:fixed;left:16px;right:16px;bottom:76px;top:auto;min-width:0}}
-.layout-alternative .player-row small{display:block}
 .selection-choice button{padding-inline:4px}
 .study-path-steps{display:flex;flex-wrap:wrap;gap:6px;list-style:none;margin:0 0 12px;padding:0}.study-path-steps li{padding:4px 10px;border-radius:999px;background:var(--accent-soft);font-size:.85em;color:var(--muted)}.study-path-steps li.done{opacity:.7;text-decoration:line-through}.study-path-steps li.current{background:var(--accent);color:#fff}
 .study-path-example{display:flex;gap:12px;align-items:flex-start;margin:12px 0}.study-path-example .mini-board{width:140px;flex:none}

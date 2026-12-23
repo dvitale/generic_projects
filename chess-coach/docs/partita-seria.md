@@ -9,7 +9,7 @@ Con la barra, i suggerimenti e l'annullamento, il risultato di una partita non d
 ## Regole
 
 - Maia dalla posizione iniziale, sempre con la scelta **Bilanciata**; livello fissato per tutta la partita.
-- Finché dura non ci sono barra di valutazione, **Suggerisci mossa**, **Perché è un blunder**, **Sono bloccato**, **Gioca da qui**, indicazioni sulla teoria, collegamento a Lichess e Rivedi. Il server rifiuta le stesse richieste (409): suggerimento, valutazione, blunder, analisi, «Trova un'alternativa».
+- Finché dura non ci sono barra di valutazione, **Suggerisci mossa**, **Perché è un blunder**, **Gioca da qui**, indicazioni sulla teoria, collegamento a Lichess e Rivedi. Il server rifiuta le stesse richieste (409): suggerimento, valutazione, blunder, analisi.
 - **Annulla** e **Ricomincia** non ci sono, neanche a partita finita: le mosse restano quelle giocate.
 - Maia non propone di abbandonare: il vantaggio va convertito.
 - Una sola partita seria aperta alla volta. Per iniziarne un'altra bisogna finirla o abbandonarla, così una partita persa non sparisce dai risultati. Si può sempre giocare una partita libera nel frattempo.

@@ -47,7 +47,6 @@ from . import auth
 from .maia import maia as maia_server
 from . import maia as maia_api
 from . import opponents
-from . import alternatives
 from .rating import rating_plan, summarize_rating, RATING_LEVELS, RATING_METHOD
 
 ENV_PATH = ROOT / ".env"
@@ -154,7 +153,6 @@ def init_db():
         problems.init_schema(con)
         gaps.init_schema(con)
         diagnosis.init_schema(con)
-        alternatives.init_schema(con)
         visualization.init_schema(con)
         safety.init_schema(con)
         pressure.init_schema(con)
@@ -902,7 +900,6 @@ def preserve_review(con, row, session):
     con.execute('UPDATE position_judgments SET game_id=? WHERE game_id=?', (archive_id, row['id']))
     con.execute('UPDATE study_cards SET game_id=? WHERE game_id=?', (archive_id, row['id']))
     con.execute('UPDATE study_quizzes SET game_id=? WHERE game_id=?', (archive_id, row['id']))
-    con.execute('UPDATE stuck_episodes SET game_id=? WHERE game_id=?', (archive_id, row['id']))
 
 
 def suggestion_position(con, game_id, body):
@@ -2012,11 +2009,6 @@ candidates.install(app, database, find_exercise, lambda row: reconstruct(row["in
 notes.install(app, database, now, lambda con, exercise_id: exercise_code(con, exercise_id))
 lessons.install_walks(app, database, now)
 diagnosis.install(app, database, now)
-# A move found in the guided path reaches the game only through the usual checks on version and revision.
-alternatives.install(app, database, now, find_game, PLAYABLE,
-                     lambda game_id, move, version, revision: make_move(game_id, MoveInput(move=move, version=version, actor='human', revision=revision)),
-                     lambda: DB_PATH.parent / problems.PUZZLES_FILE)
-training_schedule.PROVIDERS.append(alternatives.plan_rows)
 opening_lines.install(app, database, now)
 training_schedule.PROVIDERS.append(opening_lines.plan_rows)
 

@@ -25,8 +25,6 @@ def test_no_help_while_it_lasts_then_everything_opens(client):
         assert client.post(f"/api/games/{g['id']}/{path}", json=data).status_code == 409, path
     assert client.get(f"/api/games/{g['id']}/evaluation?ply=2").status_code == 409
     assert client.get(f"/api/games/{g['id']}/blunder?ply=0").status_code == 409
-    for origin in ('live', 'retrospective'):
-        assert client.post('/api/alternatives/episodes', json={'game_id': g['id'], 'ply': 2, 'revision': 0, 'origin': origin, 'mode': 'guide'}).status_code == 409
     assert client.get('/api/games/' + g['id']).json()['moves'] == ['e2e4', 'e7e5']
     assert client.post(f"/api/games/{g['id']}/resign", json=body).json()['result'] == '0-1'
     assert client.get(f"/api/games/{g['id']}/evaluation?ply=2").status_code == 200
