@@ -2,7 +2,7 @@
 
 Each motif is claimed only when a board check confirms it (static exchange, attacks, legal
 escapes) and the engine line agrees on the material outcome. Otherwise the text states what
-the line shows; with no verified motif it only names Stockfish's line as the source."""
+the line shows; with no verified motif it says that there is no simple rule to learn there."""
 import chess
 
 from . import reach
@@ -19,7 +19,7 @@ TITLES = {'mate': 'Matto contro', 'missed_mate': 'Matto non visto', 'hanging': '
           'skewer': 'Infilata', 'fork': 'Attacco doppio', 'trapped': 'Pezzo intrappolato',
           'after_trade': 'In presa dopo il cambio', 'discovered': 'Attacco di scoperta', 'pin': 'Inchiodatura', 'promotion': 'Promozione avversaria',
           'material': 'Perdita di materiale', 'pressure': 'Pezzo inchiodato', 'missed_gain': 'Occasione mancata', 'king': 'Re esposto', 'positional': 'Svantaggio di posizione',
-          'engine': 'Deriva dalla linea di Stockfish'}
+          'reply': 'Attacco permesso', 'missed_idea': 'Idea non vista', 'engine': 'Nessuna regola semplice'}
 MIN_LOSS = 80
 # Queen paper (arXiv 2610.03695): the better move is presented as the point only when it beats every other choice by
 # UNIQUE expected score; otherwise several moves were good and the text says so instead of claiming its motif.
@@ -430,7 +430,108 @@ def pressure(positions, pv, me):
     return None
 
 
-def positional(board, played, best_move, opponent):
+def threats(before, after, by):
+    """What the last move newly threatens: ('mate', move) for a mate in one, or the piece of at least 3 it now wins."""
+    if after.is_check():
+        return []
+    found, free = [], after.copy(stack=False)
+    if free.turn != by:
+        free.push(chess.Move.null())
+    for move in free.legal_moves:
+        if free.gives_check(move):
+            end = free.copy(stack=False)
+            end.push(move)
+            if end.is_checkmate():
+                found.append(('mate', free.san(move)))
+                break
+    hit = [s for s in chess.SquareSet(after.occupied_co[not by]) if after.piece_type_at(s) != chess.KING
+           and value(after.piece_at(s)) >= 3 and see(after, s, by) > 0 and see(before, s, by) == 0]
+    return found + [('piece', s) for s in sorted(hit, key=lambda s: -value(after.piece_at(s)))]
+
+
+def answered(positions, pv, start, square):
+    """The line confirms the threat made by the move at `start`: the piece leaves, the attacker is taken, or the piece falls."""
+    move = chess.Move.from_uci(pv[start])
+    after = [chess.Move.from_uci(uci) for uci in pv[start + 1:min(start + 3, len(positions) - 1)]]
+    return bool(after) and (after[0].from_square == square or after[0].to_square == move.to_square
+                            or len(after) > 1 and after[1].to_square == square)
+
+
+def allowed(positions, pv, best_positions, opponent, san, best_san):
+    """The reply makes a threat, one move ahead, that the better move did not allow. Returns (text, focus) or None."""
+    if len(positions) < 3:
+        return None
+    after, answer, reply = positions[1], positions[2], chess.Move.from_uci(pv[1])
+    them = after.turn
+    if after.is_capture(reply) or see(answer, reply.to_square, not them):
+        return None
+    other, same = best_positions[1], []
+    if reply in other.legal_moves:
+        end = other.copy(stack=False)
+        end.push(reply)
+        same = threats(other, end, them)
+    for kind, what in threats(after, answer, them):
+        if kind == 'mate' and not any(k == 'mate' for k, _ in same):
+            return (f"Dopo {san} {opponent} gioca {label(after, reply)} e minaccia matto in una mossa ({what}): "
+                    f"devi pararlo subito. Con {best_san} questa minaccia non c’era."), [chess.square_name(reply.to_square)]
+        if kind == 'piece' and ('piece', what) not in same and answered(positions, pv, 1, what):
+            piece, square = answer.piece_at(what), chess.square_name(what)
+            return (f"Dopo {san} {opponent} gioca {label(after, reply)} e attacca {the(piece)} in {square}: "
+                    f"devi occupartene subito. Con {best_san} questo attacco non c’era."), [chess.square_name(reply.to_square), square]
+    return None
+
+
+def idea(board, positions, best_positions, best_pv, opponent, best_san, wins):
+    """What the better move did at once and the played one did not: a capture (`wins`: its line keeps the material), a check that
+    costs castling, a mate threat, an attack."""
+    if len(best_positions) < 3:
+        return None
+    me, after, move, reply = board.turn, best_positions[1], chess.Move.from_uci(best_pv[0]), chess.Move.from_uci(best_pv[1])
+    home, prey = after.king(not me), board.piece_at(move.to_square)
+    if wins and prey and positions[1].piece_at(move.to_square) == prey and see(board, move.to_square, me) > 0:
+        square = chess.square_name(move.to_square)
+        why = 'nessuno lo difendeva' if not board.is_attacked_by(not me, move.to_square) else 'anche contando le riprese ci guadagnavi'
+        if why.startswith('nessuno') and NAMES[prey.piece_type][2] == 'f':
+            why = 'nessuno la difendeva'
+        return f"Con {best_san} prendevi {the(prey)} in {square}: {why}.", [square]
+    if (after.is_check() and board.has_castling_rights(not me) and reply.from_square == home and not after.is_capture(reply)
+            and (len(positions) < 3 or positions[2].has_castling_rights(not me))):
+        return (f"Con {best_san} davi scacco e il re avversario doveva muoversi in {chess.square_name(reply.to_square)}: "
+                f"{opponent} non poteva più arroccare e il suo re restava esposto."), [chess.square_name(move.to_square), chess.square_name(home)]
+    if see(after, move.to_square, not me):
+        return None
+    mine = threats(board, positions[1], me)
+    for kind, what in threats(board, after, me):
+        if kind == 'mate' and not any(k == 'mate' for k, _ in mine):
+            return f"Con {best_san} minacciavi matto in una mossa ({what}): {opponent} doveva pararlo subito.", [chess.square_name(move.to_square)]
+        if kind == 'piece' and see(positions[1], what, me) == 0 and answered(best_positions, best_pv, 0, what):
+            square = chess.square_name(what)
+            return f"Con {best_san} attaccavi subito {the(after.piece_at(what))} in {square}: {opponent} doveva occuparsene.", [chess.square_name(move.to_square), square]
+    return None
+
+
+def idle(board, played, best_move, after, alternative):
+    """The piece (not the queen: more squares are no merit early on) left with 3 squares or less, at least 3 less than after the better move."""
+    def spot(move, square):
+        if move.from_square == square:
+            return move.to_square
+        if board.is_castling(move) and board.piece_type_at(square) == chess.ROOK:
+            rank, kingside = chess.square_rank(move.from_square), board.is_kingside_castling(move)
+            if square == chess.square(7 if kingside else 0, rank):
+                return chess.square(5 if kingside else 3, rank)
+        return square
+    me, found = board.turn, None
+    for square in chess.SquareSet(board.occupied_co[me]):
+        if board.piece_type_at(square) not in (chess.KNIGHT, chess.BISHOP, chess.ROOK):
+            continue
+        here, there = spot(chess.Move.from_uci(played), square), spot(chess.Move.from_uci(best_move), square)
+        few, many = (len(b.attacks(s) & ~chess.SquareSet(b.occupied_co[me])) for b, s in ((after, here), (alternative, there)))
+        if few <= 3 <= many - few and (found is None or many - few > found[4] - found[3]):
+            found = board.piece_at(square), here, there, few, many
+    return found
+
+
+def positional(board, played, best_move, best_san, opponent):
     me = board.turn
     after, alternative = board.copy(stack=False), board.copy(stack=False)
     after.push_uci(played)
@@ -439,17 +540,19 @@ def positional(board, played, best_move, opponent):
     theirs, theirs_alt = features(after, not me), features(alternative, not me)
     reasons = []
     if board.queens and len(mine['kingShield']) < len(mine_alt['kingShield']):
-        reasons.append('indebolisce i pedoni davanti al tuo re')
+        castles = board.is_castling(chess.Move.from_uci(best_move))
+        reasons.append(f'lascia il re dov’è, mentre {best_san} lo metteva al sicuro dietro i pedoni' if castles else 'indebolisce i pedoni davanti al tuo re')
     if new := [s for s in theirs['passed'] if s not in theirs_alt['passed']]:
         reasons.append(f"concede {articled('al', opponent)} un pedone passato in {', '.join(new)}")
     if new := [s for s in mine['isolated'] if s not in mine_alt['isolated']]:
         reasons.append(f"ti lascia un pedone isolato in {', '.join(new)}")
     if mine['doubled'] > mine_alt['doubled']:
         reasons.append('ti lascia pedoni doppiati')
-    if mine_alt['pieceReach'] - mine['pieceReach'] >= 4:
-        reasons.append('lascia i tuoi pezzi meno attivi')
-    if theirs['pieceReach'] - theirs_alt['pieceReach'] >= 4:
-        reasons.append(f"dà più spazio ai pezzi {articled('del', opponent)}")
+    if len(reasons) < 2 and (found := idle(board, played, best_move, after, alternative)):
+        piece, here, there, few, many = found
+        squares = 'senza case' if few == 0 else 'con una casa sola' if few == 1 else f'con {few} case'
+        place = f" in {chess.square_name(there)}" if there != here else ''
+        reasons.append(f"lascia {the(piece)} in {chess.square_name(here)} {squares} a disposizione, mentre dopo {best_san}{place} ne avrebbe {many}")
     return reasons[:2]
 
 
@@ -485,6 +588,10 @@ def explain(fen, played, best, actual, choices=None):
             text += ' Il tuo re è chiuso sulla traversa dai suoi stessi pezzi.'
     elif missed:
         motif, text = 'missed_mate', f"Avevi un matto in {best['mate']}: {best_text}. {san} lo lascia sfuggire."
+    # A pawn is enough when the reply simply takes it.
+    elif net < 0 and net - best_net == -1 and not exchange and (found := refutation(board, played, positions, pv, taken[not me])) \
+            and found[0] in ('hanging', 'undefended', 'ignored_threat', 'opened_line'):
+        motif, text, focus = found
     # A motif needs the line to lose material, unless the line stops right after the reply.
     elif not (exchange and net >= 0) and (net - best_net <= -2 or len(positions) <= 3 and best['cp'] - actual['cp'] >= 150) and (
             found := refutation(board, played, positions, pv, taken[not me])):
@@ -496,7 +603,7 @@ def explain(fen, played, best, actual, choices=None):
             lost, won = balance(taken[not me], taken[me])
             won = f", in cambio di {pieces_text(won)}" if won else ''
             motif, text = 'material', f"Dopo {san} la risposta più forte {articled('del', opponent)} ({line_text}) ti costa {pieces_text(lost or taken[not me])}{won}."
-    elif net >= 0 and best_net - net >= 2 and (gained := balance(best_taken[me], best_taken[not me])[0]):
+    elif net >= 0 and (best_net - net >= 2 or best_net >= 2 and net <= 1) and (gained := balance(best_taken[me], best_taken[not me])[0]):
         # The move loses nothing: the point is the material the better move would have won, not a positional trend.
         opening = f"{san} è un cambio e non perde materiale" if exchange else f"{san} non perde materiale"
         motif, text = 'missed_gain', f"{opening}, ma lascia sfuggire un’occasione: c’era una mossa che vinceva {pieces_text(gained)}."
@@ -516,13 +623,18 @@ def explain(fen, played, best, actual, choices=None):
                     f"{agree(piece, 'attaccat')} da {COUNTS.get(attackers, attackers)} pezzi e {agree(piece, 'difes')} da "
                     f"{COUNTS.get(defenders, defenders) if defenders else 'nessuno'}{' solo' if defenders == 1 else ''}. "
                     f"Non perdi materiale subito, ma per salvarlo devi accettare questa linea: {sans(shown, shown_pv, 2, len(shown_pv))}{cost}.")
-        elif reasons := positional(board, played, best_pv[0], opponent):
-            motif, text = 'positional', f"Non perdi materiale subito, ma rispetto a {best_san} la tua mossa {' e '.join(reasons)}: è uno svantaggio che pesa più avanti."
+        elif found := allowed(positions, pv, best_positions, opponent, san, best_san):
+            motif, (text, focus) = 'reply', found
+        elif found := idea(board, positions, best_positions, best_pv, opponent, best_san, best_net > net):
+            motif, (text, focus) = 'missed_idea', found
+        elif reasons := positional(board, played, best_pv[0], best_san, opponent):
+            # What the board shows, without passing a small weakness off as the whole of a big loss.
+            motif, text = 'positional', f"Non perdi materiale subito. La differenza che si vede: {san} {' e '.join(reasons)}."
+            if best['cp'] - actual['cp'] >= 180:
+                text += ' Da sola non spiega tutta la perdita: il resto si vede solo calcolando a lungo.'
         else:
-            # No verified motif: name the source and let the replayed line show the trend.
-            motif, text = 'engine', f"Linea di Stockfish: {sans(shown, shown_pv, 0, len(shown_pv))}."
-            if exchange and net >= 0:
-                text += ' È un cambio e non perdi materiale: per Stockfish vale meno la posizione che resta.'
+            motif, text = 'engine', (f"{san + ' è un cambio e non perde materiale. ' if exchange and net >= 0 else ''}Qui non c’è una regola semplice da imparare: "
+                                     f"la differenza con {best_san} si vede solo calcolando a lungo. Se non la vedi, passa oltre.")
     gained, given = balance(best_taken[me], best_taken[not me])
     better, best_wins = None, best_net >= 2 and bool(gained)
     rival = next((c for c in choices or [] if c.get('pv') and c['pv'][0] not in (best_pv[0], played)
@@ -537,6 +649,8 @@ def explain(fen, played, best, actual, choices=None):
             better = f"Con {best_san} vincevi {pieces_text(gained)}{traded}: {best_text}."
         else:
             better = f"Stockfish preferisce {best_san}: {best_text}."
+    if motif == 'engine':  # The lines stay behind «Mostra».
+        better = f"Stockfish preferisce {best_san}" + (f", ma quasi altrettanto buona era {board.san(chess.Move.from_uci(rival['pv'][0]))}." if rival else '.')
     if motif == 'missed_gain' and better and reach.forks(fen, best_pv, 0):
         prize = best_positions[2].piece_at(chess.Move.from_uci(best_pv[2]).to_square)
         if prize and value(prize) >= 3:

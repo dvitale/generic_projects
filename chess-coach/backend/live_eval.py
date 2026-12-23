@@ -36,7 +36,7 @@ def played_line(board, move, after):
 
 def fallback(fen, best, actual):
     """Both lines when no sentence applies: the sequences themselves explain the drop."""
-    return {'motif': 'engine', 'title': explain.TITLES['engine'], 'text': f"Linea di Stockfish dopo la tua mossa: {' '.join(actual['san'])}.",
+    return {'motif': 'engine', 'title': 'Linea di Stockfish', 'text': f"Linea di Stockfish dopo la tua mossa: {' '.join(actual['san'])}.",
             'better': f"Stockfish preferisce {best['san'][0]}: {' '.join(best['san'])}." if best['san'] else None,
             'focus': [], 'fen': fen, 'line': actual['pv'], 'bestLine': best['pv'], 'bestWins': False}
 

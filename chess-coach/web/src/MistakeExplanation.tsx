@@ -63,7 +63,7 @@ const legal=(fen:string)=>new Chess(fen).moves({verbose:true}).map(m=>m.from+m.t
  * and moves of one's own off the line, each judged with the review rule. */
 export function LineReplay({explanation,autoplay=false,explore=false}:{explanation:Explanation;autoplay?:boolean;explore?:boolean}){
   // In the window, and for a missed gain, start where the gain is: the better line when it wins material.
-  const [which,setWhich]=useState<'line'|'bestLine'>((autoplay||explanation.motif==='missed_gain')&&explanation.bestWins?'bestLine':'line'),[step,setStep]=useState(autoplay?0:1)
+  const [which,setWhich]=useState<'line'|'bestLine'>((autoplay||explanation.motif==='missed_gain')&&explanation.bestWins||explanation.motif==='missed_idea'?'bestLine':'line'),[step,setStep]=useState(autoplay?0:1)
   const [playing,setPlaying]=useState(autoplay),[back,setBack]=useState(false)
   // Moves played off the line: they branch from line step `base`; `freeAt` of them are on the board.
   const [free,setFree]=useState<{base:number;moves:FreeMove[]}|null>(null),[freeAt,setFreeAt]=useState(0)
@@ -141,7 +141,7 @@ export function ShowLine({fen,line,title}:{fen:string;line:string[];title:string
 export default function MistakeExplanation({explanation}:{explanation?:Explanation|null}){
   const [open,setOpen]=useState(false)
   if(!explanation)return null
-  // Without a verified motif the line itself is the explanation: play it back in a window.
+  // Without a simple reason the lines stay behind «Mostra», for whoever wants them.
   const engine=explanation.motif==='engine'
   return <div className="mistake-explanation" aria-label="Perché è un errore">
     <span className="insight-badge">{explanation.title}</span>

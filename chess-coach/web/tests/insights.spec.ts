@@ -114,7 +114,7 @@ test('the variation board is also an analysis board: evaluation bar, Stockfish m
   await page.screenshot({path:'test-results/mistake-analysis.png',fullPage:true})
 })
 
-test('without a verified motif the Stockfish line is named as the source and plays back in a window',async({page,request})=>{
+test('without a simple reason the panel says so and the lines stay behind «Mostra»',async({page,request})=>{
   const game=await(await request.post('/api/import',{data:{pgn:'1. e4 e5 2. Qh5 Nc6 3. Qxe5+ Nxe5 *',color:'w'}})).json()
   const job=await(await request.post(`/api/games/${game.id}/analysis`,{data:{}})).json()
   await expect.poll(async()=>(await(await request.get('/api/jobs/'+job.jobId)).json()).status,{timeout:30000}).toBe('complete')
@@ -124,7 +124,7 @@ test('without a verified motif the Stockfish line is named as the source and pla
     const rewrite=(value:unknown):void=>{
       if(!value||typeof value!=='object')return
       const item=value as Record<string,unknown>
-      if(typeof item.motif==='string'&&Array.isArray(item.line))Object.assign(item,{motif:'engine',title:'Deriva dalla linea di Stockfish',text:'Linea di Stockfish: 3. Qxe5+ Nxe5.',bestWins:true})
+      if(typeof item.motif==='string'&&Array.isArray(item.line))Object.assign(item,{motif:'engine',title:'Nessuna regola semplice',text:'Qui non c’è una regola semplice da imparare.',bestWins:true})
       Object.values(item).forEach(rewrite)
     }
     rewrite(json);await route.fulfill({json})
@@ -135,8 +135,8 @@ test('without a verified motif the Stockfish line is named as the source and pla
   const summary=page.getByRole('region',{name:'Riepilogo della partita'})
   await summary.getByRole('button',{name:/^Vai a 3\. Qxe5\+/}).click()
   const why=summary.getByLabel('Perché è un errore')
-  await expect(why).toContainText('Deriva dalla linea di Stockfish')
-  await expect(why).toContainText('Linea di Stockfish: 3. Qxe5+ Nxe5.')
+  await expect(why).toContainText('Nessuna regola semplice')
+  await expect(why).toContainText('Qui non c’è una regola semplice da imparare.')
   await why.getByRole('button',{name:'Mostra',exact:true}).click()
   const panel=page.getByRole('dialog',{name:'Linea di Stockfish'})
   // When the better move wins material, the window opens on that line.

@@ -46,13 +46,14 @@ def test_mates_for_and_against_the_player():
     assert missed['better'] is None
 
 
-def test_no_material_loss_is_described_as_positional_or_left_to_the_engine_line():
+def test_no_material_loss_is_described_as_positional_or_said_to_have_no_simple_rule():
     b = chess.Board(); b.push_san('e4'); b.push_san('e5')
     result = why(b.fen(), ['g1f3', 'b8c6'], ['e1e2', 'g8f6'], best_cp=50, actual_cp=-100)
     assert result['motif'] == 'positional' and 'pedoni davanti al tuo re' in result['text']
     quiet = why('7k/8/8/8/8/8/8/K7 w - - 0 1', ['a1a2', 'h8g7'], ['a1b1', 'h8g8', 'b1c2'], best_cp=50, actual_cp=-300)
-    assert quiet['motif'] == 'engine' and quiet['title'] == 'Deriva dalla linea di Stockfish'
-    assert quiet['text'] == 'Linea di Stockfish: 1. Kb1 Kg8 2. Kc2.' and quiet['line'] == ['a1b1', 'h8g8', 'b1c2']
+    assert quiet['motif'] == 'engine' and quiet['title'] == 'Nessuna regola semplice'
+    assert quiet['text'] == 'Qui non c’è una regola semplice da imparare: la differenza con Ka2 si vede solo calcolando a lungo. Se non la vedi, passa oltre.'
+    assert quiet['better'] == 'Stockfish preferisce Ka2.' and quiet['line'] == ['a1b1', 'h8g8', 'b1c2']
 
 
 def test_a_move_that_loses_nothing_but_misses_a_won_piece_is_a_missed_gain():
@@ -74,7 +75,7 @@ def test_small_losses_and_best_moves_have_no_explanation():
 def test_insights_carry_the_explanation():
     b = chess.Board('4r1k1/5ppp/8/4B3/8/8/5PPP/6K1 w - - 0 1')
     result = insights.public(insights.compare(b.fen(), 'h2h3', value(b, ['e5c3', 'e8e2'], 0), value(b, ['h2h3', 'e8e5'], -400)))
-    assert insights.VERSION == 13 and result['explanation']['motif'] == 'ignored_threat'
+    assert insights.VERSION == 14 and result['explanation']['motif'] == 'ignored_threat'
 
 
 def test_a_line_cut_in_the_middle_of_an_exchange_does_not_hide_a_lost_piece():
@@ -197,7 +198,7 @@ def test_a_queen_taken_back_after_taking_a_queen_is_a_trade_and_the_missed_fork_
 
 def test_a_trade_that_only_worsens_the_position_is_not_a_hanging_piece():
     result = why('6k1/5ppp/8/2p5/3b4/4B3/5PPP/6K1 w - - 0 1', ['e3d2', 'g8f8'], ['e3d4', 'c5d4'], best_cp=0, actual_cp=-300)
-    assert result['motif'] == 'engine' and result['text'].endswith('per Stockfish vale meno la posizione che resta.')
+    assert result['motif'] == 'engine' and result['text'].startswith('Bxd4 è un cambio e non perde materiale. Qui non c’è una regola semplice')
 
 
 def test_a_sound_capture_or_defended_piece_counts_what_is_given_and_taken():
@@ -212,3 +213,44 @@ def test_a_sound_capture_or_defended_piece_counts_what_is_given_and_taken():
     assert explain.sound(rook.replace('2N3K1', '6K1').replace('3P4', '2NP4'), 'c3e4', 'e8e4') == (
         'Se 1… Rxe4 cattura il cavallo, riprendi una torre con 2. dxe4: prendi più di quanto perdi.')
     assert explain.sound('6k1/8/8/5b2/8/2NP4/8/6K1 w - - 0 1', 'c3e4', 'f5e4').endswith('è un cambio alla pari e dopo non perdi altro.')
+
+
+def test_a_quiet_mistake_names_what_the_better_move_did_at_once():
+    # Game 289, 4. Nf3: the check that costs castling. Game 279, 8. c3: a free pawn. Game 271, 21. Ra4: an attack.
+    check = why('rnbqkbnr/pp1p2pp/2p2p2/4N3/4P3/8/PPPP1PPP/RNBQKB1R w KQkq - 0 4', ['d1h5', 'e8e7', 'h5f7'], ['e5f3', 'd7d5'], best_cp=324, actual_cp=0)
+    assert check['motif'] == 'missed_idea' and check['title'] == 'Idea non vista'
+    assert check['text'] == ('Con Qh5+ davi scacco e il re avversario doveva muoversi in e7: il Nero non poteva più arroccare e il suo re restava esposto.')
+    pawn = why('rn1qkbnr/pb3ppp/1p6/3pp3/8/1B3N2/PPPP1PPP/RNBQ1RK1 w kq - 0 8', ['f3e5', 'f8d6'], ['c2c3', 'e5e4'], best_cp=258, actual_cp=0)
+    assert pawn['motif'] == 'missed_idea' and pawn['text'] == 'Con Nxe5 prendevi il pedone in e5: nessuno lo difendeva.'
+    attack = why('r4rk1/5ppp/p7/5b2/1n6/1PN2N1P/1PP1RKP1/R7 w - - 6 21', ['f3d4', 'f5g6'], ['a1a4', 'a8b8', 'e2d2'], best_cp=197, actual_cp=0)
+    assert attack['text'] == 'Con Nd4 attaccavi subito l’alfiere in f5: il Nero doveva occuparsene.' and attack['focus'] == ['d4', 'f5']
+
+
+def test_a_threat_the_move_allows_is_named_only_when_the_better_move_prevented_it():
+    # Game 277, 5. Nxf7, and game 276, 27. Ra8+.
+    mate = why('r1bqkb1r/pppp1ppp/2n5/4p1N1/2B1n3/8/PPPP1PPP/RNBQK2R w KQkq - 0 5', ['c4f7', 'e8e7', 'd2d4'], ['g5f7', 'd8h4'], best_cp=0, actual_cp=-140)
+    assert mate['motif'] == 'reply' and mate['title'] == 'Attacco permesso'
+    assert mate['text'] == 'Dopo Nxf7 il Nero gioca 5… Qh4 e minaccia matto in una mossa (Qxf2#): devi pararlo subito. Con Bxf7+ questa minaccia non c’era.'
+    fen = '2k2r2/R4bpp/1p1b4/2pP1p2/2P4B/5P2/4r1PP/5RK1 w - - 6 27'
+    rook = why(fen, ['f1b1', 'd6b8'], ['a7a8', 'c8b7', 'a8f8', 'd6f8'], best_cp=415, actual_cp=0)
+    assert rook['motif'] == 'reply' and '27… Kb7 e attacca la torre in a8' in rook['text'] and rook['focus'] == ['b7', 'a8']
+    # The same answer against the better move: it is not what made the difference.
+    same = why(fen, ['a7a8', 'c8b7'], ['a7a8', 'c8b7'])
+    assert same is None
+    knight = why('4k3/pp6/8/8/8/8/5PPP/1N4K1 w - - 0 1', ['b1c3', 'a7a6'], ['b1a3', 'b7b5', 'a3b5'], best_cp=0, actual_cp=-100)
+    assert knight['motif'] != 'reply'
+
+
+def test_a_single_pawn_lost_at_once_is_a_reason():
+    # Game 288, 39. b5.
+    result = why('6k1/1R3p1p/4b3/8/1P6/B6P/3r1PPK/8 w - - 1 39', ['f2f3', 'd2a2'], ['b4b5', 'd2f2'], best_cp=256, actual_cp=0)
+    assert result['motif'] == 'ignored_threat' and result['text'].startswith('Il pedone in f2 era già attaccato e b5 non lo protegge')
+
+
+def test_a_passive_piece_is_named_with_its_squares_and_a_big_loss_is_not_blamed_on_it():
+    # Game 257, 21. Rad1.
+    fen, best, played = 'r2q1rk1/5p1p/2bp2p1/8/1p5n/1P4N1/P2QBPPP/R3R1K1 w - - 2 21', ['e2f1', 'd8f6'], ['a1d1', 'd6d5']
+    big = why(fen, best, played, best_cp=298, actual_cp=0)
+    assert big['motif'] == 'positional' and 'lascia la torre in e1 con una casa sola a disposizione, mentre dopo Bf1 ne avrebbe 10' in big['text']
+    assert big['text'].endswith('Da sola non spiega tutta la perdita: il resto si vede solo calcolando a lungo.')
+    assert 'Da sola' not in why(fen, best, played, best_cp=120, actual_cp=0)['text']
