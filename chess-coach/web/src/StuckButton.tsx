@@ -19,7 +19,7 @@ export default function StuckButton({game,ply,origin,disabled,onGuide,onMarked}:
     <button className="stuck-button" aria-expanded={open} disabled={disabled||busy} title="Segnala una posizione in cui tutte le mosse ti sembrano perdenti" onClick={()=>setOpen(v=>!v)}>{live?'Qui mi sento bloccato':'Qui mi sentivo bloccato'}</button>
     {open&&<span className="stuck-menu" role="group" aria-label="Che cosa vuoi fare?">
       <button disabled={busy} onClick={()=>void start('mark')}>Segna e continua<small>Nessun aiuto: lo rivedi dopo</small></button>
-      <button className="primary" disabled={busy} onClick={()=>void start('guide')}>Aiutami a ragionare<small>{live?'Su una scacchiera separata: la partita aspetta':'Su una scacchiera separata'}</small></button>
+      <button className="primary" disabled={busy} onClick={()=>void start('guide')}>Cerca un’alternativa<small>{live?'Provi le mosse su una scacchiera separata: la partita aspetta':'Provi le mosse su una scacchiera separata'}</small></button>
       {error&&<span role="alert" className="stuck-error">{error}</span>}
     </span>}
   </span>

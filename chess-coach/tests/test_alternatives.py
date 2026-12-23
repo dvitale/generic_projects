@@ -53,20 +53,35 @@ def test_mark_and_continue_shows_no_help_and_leaves_the_game_alone(client):
     assert e['status'] == 'marked' and e['hints'] == [] and e['solution'] is None and e['helpLevel'] == 0
     after = client.get('/api/games/' + g['id']).json()
     assert after['moves'] == [] and after['assistedPlies'] == [] and after['pgn'] == g['pgn']
-    # The same moment is not duplicated; opening it later starts the reasoning questions.
+    # The same moment is not duplicated; opening it later starts the search.
     assert start(client, g, mode='mark')['id'] == e['id']
     assert start(client, g, mode='guide')['status'] == 'reasoning'
     assert client.get('/api/alternatives/progress').json()['collection']['liveMarks'] == 1
+
+
+def test_a_marked_moment_takes_a_move_or_a_hint_at_once_without_questions(client):
+    g = game(client, QUEEN)
+    e = start(client, g, mode='mark')
+    path = f"/api/alternatives/episodes/{e['id']}"
+    # Reading the moment, an illegal move and a stale version leave it untouched.
+    assert client.get(path).json()['status'] == 'marked'
+    assert attempt(client, e, 'h5h8').status_code == 422 and attempt(client, e, 'h5h3', version=1).status_code == 409
+    assert client.get(path).json()['status'] == 'marked'
+    first = attempt(client, e, 'h5h3').json()
+    assert first['status'] == 'searching' and first['feedback']['verdict'] == 'insufficient' and first['reasoningOrigin'] == 'live'
+    done = attempt(client, first, 'h5d1').json()
+    assert done['status'] == 'reflecting' and done['found']['level'] == 0 and done['found']['explanation']['feared'] == ''
+    e = client.post(path + '/reflection', json={'considered': 'not_considered', 'detail': 'resource'}).json()
+    assert e['outcome'] == 'independent' and 'Non avevi indicato altre mosse' in e['classification']['inferredReason']
+    # The scheduled repetition starts the same way, here from a hint.
+    again = client.post(f"/api/alternatives/episodes/{e['links'][0]['id']}/hint", json={'level': 1}).json()
+    assert again['status'] == 'searching' and [h['level'] for h in again['hints']] == [1]
 
 
 def test_hints_open_one_at_a_time_and_the_level_is_stored(client):
     g = game(client, QUEEN)
     e = start(client, g)
     path = f"/api/alternatives/episodes/{e['id']}"
-    # Nothing is judged or hinted before the two questions are answered.
-    assert client.post(path + '/hint', json={'level': 1}).status_code == 409
-    assert attempt(client, e, 'h5d1').status_code == 409
-    assert client.post(path + '/reasoning', json={}).status_code == 422
     e = reason(client, e, threat='g6h5', threat_none=False, considered=['h5h3'], considered_none=False)
     assert e['reasoningOrigin'] == 'live' and e['reasoning']['threatSan'] == 'gxh5' and e['reasoning']['consideredSan'] == ['Qh3']
     assert e['hints'] == [] and e['solution'] is None and 'evidence' not in e
@@ -161,7 +176,8 @@ def test_answers_survive_reload_and_engine_failures_are_recoverable(client, tmp_
     assert r.status_code == 503
     saved = client.get(f"/api/alternatives/episodes/{e['id']}").json()
     assert saved['status'] == 'searching' and not saved['analysisReady'] and saved['reasoning']['considered'] == ['h5h3']
-    assert client.post(f"/api/alternatives/episodes/{e['id']}/hint", json={'level': 1}).status_code == 409
+    assert client.post(f"/api/alternatives/episodes/{e['id']}/hint", json={'level': 1}).status_code == 503
+    assert attempt(client, saved, 'h5h3').status_code == 503
     monkeypatch.setattr(evaluator, 'evaluate', original)
     e = client.post(f"/api/alternatives/episodes/{e['id']}/analyze").json()
     assert e['analysisReady']

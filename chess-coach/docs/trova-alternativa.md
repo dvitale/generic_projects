@@ -18,7 +18,7 @@ Al tutor arrivano solo FEN, minaccia temuta, mosse considerate, alternative veri
 **Qui mi sento bloccato** compare sotto la scacchiera in Gioca, quando tocca a te. In Rivedi diventa **Qui mi sentivo bloccato**, anche per le partite importate da Maia online, e si usa sulle posizioni in cui muovevi tu. Due azioni:
 
 - **Segna e continua** salva il momento senza mostrare aiuti. Non cambia la partita e non conta come suggerimento.
-- **Aiutami a ragionare** apre l’esercizio su una scacchiera separata.
+- **Cerca un’alternativa** apre l’esercizio su una scacchiera separata.
   - In Gioca resta dentro la pagina della partita: la partita aspetta e il tempo di riflessione continua a contare come prima.
   - Da Rivedi apre la sezione **Trova un’alternativa** (nel menu sotto **Altri esercizi**).
 
@@ -31,14 +31,15 @@ Se la partita prosegue, l’esercizio resta sulla posizione salvata. **Gioca …
 
 Aiuti e verdetti chiesti durante la partita rendono assistita quella decisione (`assisted_plies`). Come per **Suggerisci mossa**, quella decisione esce dalle statistiche indipendenti. Una semplice segnalazione no.
 
-## Prima della ricerca
+## Inizio della ricerca
 
-Due domande brevi, prima di qualsiasi consiglio o valutazione:
+Dal 23 dicembre 2026 non ci sono domande obbligatorie: i pezzi si muovono appena apri il momento e sopra la scacchiera c’è scritto che cosa fare («Muove il Bianco: trova una mossa che tenga la partita»). Prima bisognava indicare la minaccia temuta e le mosse considerate, e la scacchiera restava ferma: i quattro momenti segnati in produzione erano tutti fermi lì, senza una sola mossa provata.
 
-1. **Che cosa temi che possa fare l’avversario?** Indichi la mossa sulla scacchiera (posizione con l’avversario al tratto), scrivi una frase breve oppure scegli «Non ne vedo nessuna». Sotto scacco la domanda non serve.
-2. **Quali mosse hai considerato?** Fino a otto, sulla scacchiera, oppure «Non ne vedo nessuna».
+- La prima mossa o il primo aiuto fa partire l’analisi della posizione (`ready` in `backend/alternatives.py`) e porta l’episodio in `searching`. Aprire il momento, da solo, non cambia niente.
+- **Temo una mossa: è una minaccia vera?** è facoltativo e c’è solo prima dell’analisi: muovi il pezzo avversario e il primo aiuto risponde se la minaccia è concreta. Sotto scacco non compare.
+- Se Stockfish fallisce, **Riprova** ripete la stessa richiesta.
 
-Le risposte vengono salvate prima dell’analisi. Se Stockfish fallisce restano salvate, e **Riprova l’analisi** riparte da lì.
+`POST …/reasoning` accetta ancora anche le mosse considerate e una frase sulla minaccia, tutte facoltative; l’interfaccia non le chiede più.
 
 ## Aiuti progressivi
 
@@ -121,7 +122,7 @@ In una posizione compromessa (−3,00 o peggio) il percorso diventa ricerca dell
 
 La spiegazione collega, in quest’ordine:
 
-1. che cosa temevi;
+1. che cosa temevi, se l’avevi indicato;
 2. che cosa minacciava davvero l’avversario;
 3. il dettaglio che rende possibile l’alternativa;
 4. una breve continuazione che lo dimostra.

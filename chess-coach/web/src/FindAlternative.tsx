@@ -30,7 +30,7 @@ const levels=['Ricerca autonoma','Domanda sulla minaccia','Direzione della ricer
 export const labels:Record<string,string>={not_considered:'Alternativa non considerata',rejected_reply:'Scartata per una risposta avversaria',threat_inevitable:'Minaccia ritenuta inevitabile',evaluation:'Difficoltà a valutare la posizione risultante',unclear:'Motivo non ancora chiaro'}
 const areas:Record<string,string>={search:'ricerca delle mosse',calculation:'calcolo delle risposte',evaluation:'valutazione',unclear:'da chiarire'}
 const details=[['reply','Ho visto come rispondere alla replica che temevo'],['threat','La minaccia non era inevitabile'],['evaluation','La posizione dopo è migliore di quanto pensassi'],['resource','Ho notato una risorsa di un pezzo'],['unclear','Non mi è ancora chiaro']] as const
-const phases:Record<string,string>={marked:'Segnato',reasoning:'Prima della ricerca',searching:'Ricerca in corso',reflecting:'Dopo la soluzione',complete:'Completato'}
+const phases:Record<string,string>={marked:'Da provare',reasoning:'Da provare',searching:'Ricerca in corso',reflecting:'Dopo la soluzione',complete:'Completato'}
 export const score=objectiveScore
 const when=(iso:string)=>new Date(iso).toLocaleString('it-IT',{dateStyle:'short',timeStyle:'short'})
 function play(fen:string,moves:string[]){const board=new Chess(fen);for(const m of moves)board.move({from:m.slice(0,2),to:m.slice(2,4),promotion:m[4]});return board}
@@ -39,9 +39,7 @@ export default function FindAlternative({episodeId,onEpisode,embedded=false,onCl
   const [items,setItems]=useState<Item[]|null>(null)
   const [episode,setEpisode]=useState<Episode|null>(null)
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[retry,setRetry]=useState<(()=>void)|null>(null)
-  const [picking,setPicking]=useState<'threat'|'considered'|'prediction'|null>(null)
-  const [threat,setThreat]=useState<Move|null|undefined>(undefined),[threatText,setThreatText]=useState('')
-  const [considered,setConsidered]=useState<Move[]>([]),[noneConsidered,setNoneConsidered]=useState(false)
+  const [picking,setPicking]=useState<'threat'|'prediction'|null>(null)
   const [reflection,setReflection]=useState({considered:'',detail:'',note:''})
   const [step,setStep]=useState(0)
   const operation=useRef(0)
@@ -49,7 +47,7 @@ export default function FindAlternative({episodeId,onEpisode,embedded=false,onCl
   async function list(){try{setItems(await api<Item[]>('/alternatives/episodes'))}catch(e){setError((e as Error).message)}}
   useEffect(()=>{if(!embedded)void list()},[embedded,episode?.status])
   useEffect(()=>{
-    setPicking(null);setThreat(undefined);setThreatText('');setConsidered([]);setNoneConsidered(false);setReflection({considered:'',detail:'',note:''});setStep(0)
+    setPicking(null);setReflection({considered:'',detail:'',note:''});setStep(0)
     if(!episodeId){setEpisode(null);return}
     const token=++operation.current
     api<Episode>('/alternatives/episodes/'+episodeId).then(e=>{if(token===operation.current)setEpisode(e)}).catch(e=>{if(token===operation.current)setError(e.message)})
@@ -73,7 +71,7 @@ export default function FindAlternative({episodeId,onEpisode,embedded=false,onCl
     {error&&<div className="alert" role="alert">{error}</div>}
     <section className="panel"><span className="eyebrow">COME FUNZIONA</span><h2>Trova un’alternativa</h2>
       <p>Quando ti sembra che tutte le mosse perdano, premi <b>Qui mi sento bloccato</b> durante una partita, oppure <b>Qui mi sentivo bloccato</b> in Rivedi, anche su partite importate da Maia online.</p>
-      <ol className="alternative-steps"><li>Dici che cosa temi e quali mosse hai considerato.</li><li>Cerchi da solo una mossa che tenga la partita: ne vanno bene più di una.</li><li>Se serve, chiedi aiuti progressivi: prima domande e direzioni, poi un pezzo da osservare, infine la mossa.</li><li>Dopo la soluzione racconti che cosa l’ha resa convincente; la posizione torna in ripasso, con casi simili e controesempi verificati.</li></ol>
+      <ol className="alternative-steps"><li>Apri un momento segnato e muovi un pezzo: nessuna domanda prima.</li><li>Stockfish dice subito se la tua mossa tiene la partita: ne vanno bene più di una, e puoi riprovare.</li><li>Se serve, chiedi aiuti progressivi: prima domande e direzioni, poi un pezzo da osservare, infine la mossa.</li><li>Dopo la soluzione racconti che cosa l’ha resa convincente; la posizione torna in ripasso, con casi simili e controesempi verificati.</li></ol>
       <InfoNote summary="Chi decide che cosa">Stockfish verifica ogni mossa e continuazione. Gli indizi nascono da fatti controllati sulla scacchiera; il tutor, se configurato, li riformula e ogni riferimento viene verificato. Maia non giudica la correttezza.</InfoNote>
     </section>
     {!items?<p role="status">Caricamento…</p>:([['Da esaminare',items.filter(i=>i.status!=='complete'&&!i.dueAt)],['Pronti oggi',items.filter(i=>i.ready)],['In programma',items.filter(i=>i.dueAt&&!i.ready&&i.status!=='complete')],['Completati',items.filter(i=>i.status==='complete').slice(0,12)]] as const).map(([title,group])=>
@@ -83,31 +81,30 @@ export default function FindAlternative({episodeId,onEpisode,embedded=false,onCl
       </section>)}
   </div>
 
-  const e=episode, solved=e.status==='reflecting'||e.status==='complete'
+  const e=episode, open=e.status==='marked'||e.status==='reasoning'||e.status==='searching', solved=e.status==='reflecting'||e.status==='complete'
   const hint4=e.hints.find(h=>h.level===4), hint3=e.hints.find(h=>h.level===3), final=e.found?.explanation??e.hints.find(h=>h.level===5)
   const solution=e.solution
   const line=solved&&solution?(final?.line??[solution.move]):[]
   const shownLine=line.slice(0,step)
   const board=picking==='threat'&&e.threatFen?new Chess(e.threatFen):picking==='prediction'&&hint4?.move?play(e.fen,[hint4.move]):solved&&shownLine.length?play(e.fen,shownLine):new Chess(e.fen)
-  const legal=picking==='threat'?e.threatMoves.map(m=>m.uci):picking==='considered'?e.playerMoves.map(m=>m.uci):picking==='prediction'?board.moves({verbose:true}).map(m=>m.from+m.to+(m.promotion??'')):e.status==='searching'&&e.analysisReady?e.legalMoves:[]
+  const legal=picking==='threat'?e.threatMoves.map(m=>m.uci):picking==='prediction'?board.moves({verbose:true}).map(m=>m.from+m.to+(m.promotion??'')):open?e.legalMoves:[]
   const interactive=!busy&&legal.length>0
   const arrows:AnalysisArrow[]=e.status==='searching'&&hint4?.move&&!picking?[{move:hint4.move,source:'stockfish',rank:1}]:[]
   function boardMove(uci:string){
-    if(picking==='threat'){setThreat(e.threatMoves.find(m=>m.uci===uci)??null);setPicking(null)}
-    else if(picking==='considered'){const m=e.playerMoves.find(m=>m.uci===uci);if(m&&!considered.some(c=>c.uci===uci))setConsidered(c=>[...c,m].slice(0,8));setNoneConsidered(false)}
+    // The first hint says whether the threat shown is real.
+    if(picking==='threat'){setPicking(null);void call('/reasoning',{threat:uci},()=>void call('/hint',{level:1}))}
     else if(picking==='prediction'){setPicking(null);void call('/prediction',{move:uci})}
     else void call('/attempts',{move:uci,version:e.attempts.length})
   }
   const latest=e.attempts.at(-1)
   const concession=e.status==='searching'&&latest?.verdict==='concession'?latest:null
-  const answered=(threat!==undefined||threatText.trim()||!e.threatFen)&&(considered.length||noneConsidered)
   const side=e.color==='w'?'il Bianco':'il Nero', opponent=e.color==='w'?'il Nero':'il Bianco'
   const source=e.gameId?<>{e.gameNumber!=null&&`#${e.gameNumber} · `}{e.gameTitle??'Partita'}{e.onlineMaia&&' · Maia online'}</>:<>{e.gameTitle??'Posizione verificata'}</>
-  const boardNote=picking==='threat'?`Muovi un pezzo di ${opponent}: la mossa che temi.`:picking==='considered'?'Muovi le mosse che avevi considerato, una alla volta.':picking==='prediction'?`Muovi la risposta che ti aspetti da ${opponent}.`:solved?'Soluzione sulla scacchiera dell’esercizio: usa ◀ ▶ per la continuazione.':e.status==='searching'?'Muovi un pezzo per proporre la tua alternativa.':'Scacchiera dell’esercizio.'
+  const boardNote=picking==='threat'?`Muovi un pezzo ${e.color==='w'?'nero':'bianco'}: la mossa che temi.`:picking==='prediction'?`Muovi la risposta che ti aspetti da ${opponent}.`:solved?'Soluzione sulla scacchiera dell’esercizio: usa ◀ ▶ per la continuazione.':'Muovi un pezzo per provare la tua mossa.'
 
   return <div className={`training-layout layout-alternative ${embedded?'alternative-embedded':''}`}>
     <section className="board-column">
-      <div className="player-row"><span className="avatar">⟡</span><div><strong>Muove {side} · mossa {e.moveNumber}</strong><small>{source}</small></div></div>
+      <div className="player-row"><span className="avatar">⟡</span><div><strong>{solved?`Muove ${side} · mossa ${e.moveNumber}`:picking==='threat'?`Che cosa temi? Muovi un pezzo ${e.color==='w'?'nero':'bianco'}`:`Muove ${side}: trova una mossa che tenga la partita`}</strong><small>{!solved&&`Mossa ${e.moveNumber} · `}{source}</small></div></div>
       <Board fen={board.fen()} orientation={orientation} legalMoves={legal} interactive={interactive} onMove={boardMove} analysisArrows={arrows}
         highlights={e.status==='searching'&&!picking?hint3?.squares:undefined} lastMove={solved&&shownLine.length?shownLine.at(-1):undefined} animateMove/>
       <p className="footnote">{boardNote} Le mosse qui non cambiano la partita originale.</p>
@@ -130,45 +127,24 @@ export default function FindAlternative({episodeId,onEpisode,embedded=false,onCl
         {e.origin==='live'&&e.pendingInGame&&<p className="footnote">La partita aspetta questa mossa e il tempo di riflessione continua a contare come prima. Aiuti e verifiche rendono assistita questa decisione; la sola segnalazione no.</p>}
       </section>
 
-      {e.status==='marked'&&<section className="panel"><h3>Momento segnato</h3><p>Nessun aiuto mostrato. Quando vuoi, ragiona sulla posizione: le risposte verranno registrate come ricostruite dopo, se la partita è andata avanti.</p>
-        <button className="primary" disabled={busy} onClick={()=>void call('/open')}>Aiutami a ragionare</button></section>}
-
-      {e.status==='reasoning'&&<section className="panel alternative-questions" aria-label="Prima della ricerca"><span className="eyebrow">PRIMA DI QUALSIASI CONSIGLIO</span>
-        <fieldset><legend>Che cosa temi che possa fare l’avversario?</legend>
-          {e.threatFen?<><div className="row">{threat?<span className="chip">Temi <b>{threat.san}</b></span>:threat===null?<span className="chip">Nessuna minaccia</span>:null}
-            <button aria-pressed={picking==='threat'} onClick={()=>setPicking(picking==='threat'?null:'threat')}>{picking==='threat'?'Annulla':'Indica sulla scacchiera'}</button>
-            <button aria-pressed={threat===null} onClick={()=>{setThreat(null);setPicking(null)}}>Non ne vedo nessuna</button></div>
-            <input aria-label="Descrivi la minaccia in breve" maxLength={300} placeholder="Oppure in breve, per esempio: «mi prende la donna»" value={threatText} onChange={ev=>setThreatText(ev.target.value)}/></>
-            :<p className="muted">Sei sotto scacco: la minaccia è già sulla scacchiera.</p>}
-        </fieldset>
-        <fieldset><legend>Quali mosse hai considerato?</legend>
-          <div className="row">{considered.map(m=><button key={m.uci} className="chip" aria-label={`Togli ${m.san}`} onClick={()=>setConsidered(c=>c.filter(x=>x.uci!==m.uci))}>{m.san} ×</button>)}
-            <button aria-pressed={picking==='considered'} onClick={()=>setPicking(picking==='considered'?null:'considered')}>{picking==='considered'?'Fatto':'Indica sulla scacchiera'}</button>
-            <button aria-pressed={noneConsidered} onClick={()=>{setNoneConsidered(true);setConsidered([]);setPicking(null)}}>Non ne vedo nessuna</button></div>
-        </fieldset>
-        <button className="primary" disabled={busy||!answered} onClick={()=>void call('/reasoning',{threat:threat?.uci??null,threat_none:threat===null,threat_text:threatText,considered:considered.map(m=>m.uci),considered_none:noneConsidered})}>{busy?'Stockfish analizza la posizione…':'Inizia la ricerca'}</button>
-        {!answered&&<p className="footnote">Bastano due risposte brevi; «Non ne vedo nessuna» è una risposta valida.</p>}
-      </section>}
-
-      {e.status==='searching'&&<section className="panel alternative-search" aria-label="Ricerca">
-        {!e.analysisReady?<><p>L’analisi della posizione non è pronta. Le tue risposte sono salvate.</p><button className="primary" disabled={busy} onClick={()=>void call('/analyze')}>Riprova l’analisi</button></>:<>
-          <h3>{busy?'Verifica…':e.feedback?`${e.feedback.label}: ${e.feedback.san}`:levels[0]}</h3>
-          <p role="status" aria-live="polite">{e.feedback?.message??(latest?`Ultimo tentativo: ${latest.san} · ${latest.label}. ${latest.message}`:'Cerca una mossa che mantenga ragionevoli possibilità. Non serve la prima scelta del motore: più alternative possono andare bene.')}</p>
+      {open&&<section className="panel alternative-search" aria-label="Ricerca">
+          <h3>{busy?'Stockfish verifica…':e.feedback?`${e.feedback.label}: ${e.feedback.san}`:levels[0]}</h3>
+          <p role="status" aria-live="polite">{e.feedback?.message??(latest?`Ultimo tentativo: ${latest.san} · ${latest.label}. ${latest.message}`:'Muovi un pezzo sulla scacchiera: ti dico se la mossa tiene la partita. Non serve la prima scelta del motore, e puoi riprovare quante volte vuoi.')}</p>
           {concession&&<button disabled={busy} onClick={()=>void call('/accept',{attempt_id:concession.id})}>Accetto {concession.san} e passo alla spiegazione</button>}
           {e.hints.map(h=><div key={h.level} className={`alternative-hint hint-level-${h.level}`}><strong>Aiuto {h.level} · {h.title}</strong><p>{h.text}</p></div>)}
           {hint4&&!e.prediction&&<button aria-pressed={picking==='prediction'} onClick={()=>setPicking(picking==='prediction'?null:'prediction')}>{picking==='prediction'?'Annulla':`Prevedi la risposta dopo ${hint4.san}`}</button>}
           {e.prediction&&<p className="alternative-prediction">Hai previsto {e.prediction.san}. {e.prediction.message}{!e.prediction.matches&&e.prediction.engineReply?` Risposta principale di Stockfish: ${e.prediction.engineReply}.`:''}</p>}
-          <div className="row">{e.helpLevel<5&&<button disabled={busy} onClick={()=>void call('/hint',{level:e.helpLevel+1})}>{e.helpLevel===4?'Mostra continuazione e spiegazione':`Chiedi un aiuto: ${levels[e.helpLevel+1].toLowerCase()}`}</button>}</div>
+          <div className="row">{e.helpLevel<5&&<button disabled={busy} onClick={()=>void call('/hint',{level:e.helpLevel+1})}>{e.helpLevel===4?'Mostra continuazione e spiegazione':`Chiedi un aiuto: ${levels[e.helpLevel+1].toLowerCase()}`}</button>}
+            {!e.analysisReady&&e.threatFen&&<button disabled={busy} aria-pressed={picking==='threat'} onClick={()=>setPicking(picking==='threat'?null:'threat')}>{picking==='threat'?'Annulla':'Temo una mossa: è una minaccia vera?'}</button>}</div>
           {e.attempts.length>0&&<details><summary>Tentativi ({e.attempts.length})</summary><ul className="alternative-attempts">{e.attempts.map(a=><li key={a.id}><b>{a.san}</b> · {a.label}{a.helpLevel?` · dopo l’aiuto ${a.helpLevel}`:''}</li>)}</ul></details>}
           {e.hintSource==='tutor'&&<p className="footnote">Indizi riformulati dal tutor e controllati sulla posizione.</p>}
-        </>}
       </section>}
 
       {solved&&solution&&<section className="panel alternative-solution" aria-label="Soluzione">
         <span className="eyebrow">{e.found?.revealed?'SOLUZIONE MOSTRATA':e.found?.verdict==='concession'?'MOSSA ACCETTATA CON UNA CONCESSIONE':'ALTERNATIVA TROVATA'}</span>
         <h2>{e.found?.san??solution.san} {final?.kind&&<span className={`kind-tag kind-${final.kind}`}>{final.kind==='tactical'?'Tattica':final.kind==='positional'?'Posizionale':'Tattica e posizione'}</span>}</h2>
         {e.found?.san&&e.found.san!==solution.san&&<p className="muted">La spiegazione riguarda la tua mossa. Stockfish preferisce {e.found.verdict==='valid'?'di poco ':''}{solution.san}.</p>}
-        {final&&<ol className="alternative-explanation"><li><b>Che cosa temevi.</b> {final.feared}</li><li><b>Che cosa minacciava davvero l’avversario.</b> {final.threat}</li><li><b>Il dettaglio decisivo.</b> {final.detail}</li><li><b>La prova.</b> {final.continuation}</li></ol>}
+        {final&&<ol className="alternative-explanation">{final.feared&&<li><b>Che cosa temevi.</b> {final.feared}</li>}<li><b>Che cosa minacciava davvero l’avversario.</b> {final.threat}</li><li><b>Il dettaglio decisivo.</b> {final.detail}</li><li><b>La prova.</b> {final.continuation}</li></ol>}
         {final?.status&&<p className="alternative-lost">{final.status}{solution.earlierPly!=null&&e.gameId&&<button className="quiet" onClick={()=>onReview(e.gameId!,solution.earlierPly!)}>Rivedi la tua mossa precedente</button>}</p>}
         {solution.tempting&&<p>Qui {solution.tempting.san} usa la stessa idea dell’episodio di partenza, ma Stockfish la respinge: è il controesempio da ricordare.</p>}
         {e.playedMove&&<p className="muted">In partita hai giocato {e.playedMove.san}.</p>}

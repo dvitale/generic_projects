@@ -356,9 +356,9 @@ def explanation(board, reasoning, evidence):
     elif reasoning.get('threatNone'):
         feared = 'Non vedevi una minaccia precisa.'
     else:
-        feared = 'Non avevi indicato una minaccia.'
+        feared = ''  # The question is optional: nothing to say.
     if reasoning.get('consideredNone'):
-        feared += ' Non vedevi mosse che tenessero la posizione.'
+        feared += f"{' ' if feared else ''}Non vedevi mosse che tenessero la posizione."
     threat = evidence.get('threat')
     if board.is_check():
         concrete = 'Eri sotto scacco: la minaccia era già sulla scacchiera.'
@@ -553,6 +553,8 @@ def infer(reasoning, evidence):
         return 'threat_inevitable', f"La minaccia che indicavi ({stated['san']}) non era concreta secondo Stockfish."
     if stated and stated['concrete'] and reasoning.get('consideredNone'):
         return 'threat_inevitable', 'La minaccia era reale, ma esisteva una risposta: forse sembrava impossibile da fermare.'
+    if not evidence['considered']:
+        return 'not_considered', 'Non avevi indicato altre mosse: forse l’alternativa non era fra quelle che guardavi.'
     return 'not_considered', 'Nessuna delle mosse indicate era valida: forse l’alternativa non era fra le candidate.'
 
 
@@ -760,6 +762,22 @@ def install(app, database, now, find_game, playable, make_move, puzzles_path):
                 touch(con, identity, status='reasoning')
             return load(con, identity)
 
+    def begin(con, row, answer):
+        # Answers given while the game still waits for this move are live; anything later is a recollection.
+        timing = 'live' if row['origin'] == 'live' and pending(con, row) else 'retrospective'
+        touch(con, row['id'], reasoning=json.dumps(answer), reasoning_origin=timing, status='searching')
+
+    def ready(identity):
+        """The episode under search with its analysis: the first move or hint starts both, with no question to answer before."""
+        with database() as con:
+            con.execute('BEGIN IMMEDIATE')
+            row = episode(con, identity)
+            require(row, 'marked', 'reasoning', 'searching')
+            if row['status'] != 'searching':
+                begin(con, row, {'answeredAt': now()})
+        if not row['evidence']:
+            run_analysis(identity)
+
     def run_analysis(identity):
         with database() as con:
             row = episode(con, identity)
@@ -767,7 +785,7 @@ def install(app, database, now, find_game, playable, make_move, puzzles_path):
         try:
             evidence = analyse(board, reasoning, thresholds())
         except Exception as error:  # Engine failures keep the saved answers; the client can retry.
-            raise HTTPException(503, 'Stockfish non ha completato l’analisi: le tue risposte sono salvate, riprova.') from error
+            raise HTTPException(503, 'Stockfish non ha completato l’analisi: riprova.') from error
         hints = build_hints(board, reasoning, evidence)
         with database() as con:
             con.execute('BEGIN IMMEDIATE')
@@ -780,7 +798,8 @@ def install(app, database, now, find_game, playable, make_move, puzzles_path):
         with database() as con:
             con.execute('BEGIN IMMEDIATE')
             row = episode(con, identity)
-            require(row, 'reasoning', 'marked')
+            if row['evidence'] or row['status'] != 'searching':  # A failed analysis can be asked again.
+                require(row, 'reasoning', 'marked')
             board = board_of(row)
             passed = diagnosis.threat_board(board)
             if body.threat and (passed is None or chess.Move.from_uci(body.threat) not in passed.legal_moves):
@@ -788,29 +807,23 @@ def install(app, database, now, find_game, playable, make_move, puzzles_path):
             if any(chess.Move.from_uci(m) not in board.legal_moves for m in body.considered):
                 raise HTTPException(422, 'Una delle mosse considerate non è legale in questa posizione.')
             threat_text = body.threat_text.strip()
-            if not (body.threat or body.threat_none or threat_text or board.is_check()) or not (body.considered or body.considered_none):
-                raise HTTPException(422, 'Rispondi alle due domande: la minaccia che temi e le mosse che hai considerato.')
             answer = {'threat': body.threat, 'threatNone': body.threat_none, 'threatText': threat_text,
                       'considered': list(dict.fromkeys(body.considered)), 'consideredNone': body.considered_none and not body.considered,
                       'note': body.note.strip(), 'answeredAt': now(),
                       'threatSan': passed.san(chess.Move.from_uci(body.threat)) if body.threat else None,
                       'consideredSan': [board.san(chess.Move.from_uci(m)) for m in dict.fromkeys(body.considered)]}
-            # Answers given while the game still waits for this move are live; anything later is a recollection.
-            timing = 'live' if row['origin'] == 'live' and pending(con, row) else 'retrospective'
-            touch(con, identity, reasoning=json.dumps(answer), reasoning_origin=timing, status='searching')
+            begin(con, row, answer)
         return run_analysis(identity)
 
     @app.post('/api/alternatives/episodes/{identity}/analyze')
     def retry_analysis(identity: str):
+        ready(identity)
         with database() as con:
-            row = episode(con, identity)
-            require(row, 'searching')
-            if row['evidence']:
-                return view(con, row)
-        return run_analysis(identity)
+            return load(con, identity)
 
     @app.post('/api/alternatives/episodes/{identity}/hint')
     def hint(identity: str, body: HintInput):
+        ready(identity)
         with database() as con:
             row = episode(con, identity)
             require(row, 'searching')
@@ -839,8 +852,7 @@ def install(app, database, now, find_game, playable, make_move, puzzles_path):
     def attempt(identity: str, body: AttemptInput):
         with database() as con:
             row = episode(con, identity)
-            require(row, 'searching')
-            evidence = evidence_of(row)
+            require(row, 'marked', 'reasoning', 'searching')
             count = con.execute('SELECT count(*) FROM stuck_attempts WHERE episode_id=?', (identity,)).fetchone()[0]
         if body.version != count:
             raise HTTPException(409, 'Tentativo già registrato: ricarica l’episodio.')
@@ -848,6 +860,10 @@ def install(app, database, now, find_game, playable, make_move, puzzles_path):
         move = chess.Move.from_uci(body.move)
         if move not in board.legal_moves:
             raise HTTPException(422, 'Mossa non legale')
+        ready(identity)
+        with database() as con:
+            row = episode(con, identity)
+            evidence = evidence_of(row)
         t = thresholds()
         try:
             verdict, metrics, line, deeper = verify(board, move, evidence['best'], t)
