@@ -74,7 +74,7 @@ def test_small_losses_and_best_moves_have_no_explanation():
 def test_insights_carry_the_explanation():
     b = chess.Board('4r1k1/5ppp/8/4B3/8/8/5PPP/6K1 w - - 0 1')
     result = insights.public(insights.compare(b.fen(), 'h2h3', value(b, ['e5c3', 'e8e2'], 0), value(b, ['h2h3', 'e8e5'], -400)))
-    assert insights.VERSION == 12 and result['explanation']['motif'] == 'ignored_threat'
+    assert insights.VERSION == 13 and result['explanation']['motif'] == 'ignored_threat'
 
 
 def test_a_line_cut_in_the_middle_of_an_exchange_does_not_hide_a_lost_piece():
@@ -184,3 +184,31 @@ def test_after_an_even_trade_the_piece_can_be_undefended_or_taken_by_a_cheaper_o
     assert free['better'].endswith('Così il cavallo lascia subito c4.')
     cheap = why(fen.format('1P6'), ['c4e3', 'd5d4'], line + ['b3c4'])
     assert cheap['text'].endswith('dxc4 lo cattura e, anche se riprendi, il pedone vale meno.')
+
+
+def test_a_queen_taken_back_after_taking_a_queen_is_a_trade_and_the_missed_fork_is_named():
+    # Game 291, 12. Qxe7+: it read «the queen in e7 is not defended».
+    fen = '1n2k1nr/1rp1q1bp/p2pQ1p1/8/4P3/8/PPP2PPP/RNB1K2R w KQk - 1 12'
+    result = why(fen, ['e6c8', 'e8f7', 'c8b7', 'b8d7'], ['e6e7', 'g8e7', 'c2c3', 'a6a5'], best_cp=690, actual_cp=-508)
+    assert result['motif'] == 'missed_gain'
+    assert result['text'] == 'Qxe7+ è un cambio e non perde materiale, ma lascia sfuggire un’occasione: c’era una mossa che vinceva una torre.'
+    assert result['better'].endswith('Qc8+ dà scacco e attacca anche la torre in b7: parato lo scacco, la prendi.')
+
+
+def test_a_trade_that_only_worsens_the_position_is_not_a_hanging_piece():
+    result = why('6k1/5ppp/8/2p5/3b4/4B3/5PPP/6K1 w - - 0 1', ['e3d2', 'g8f8'], ['e3d4', 'c5d4'], best_cp=0, actual_cp=-300)
+    assert result['motif'] == 'engine' and result['text'].endswith('per Stockfish vale meno la posizione che resta.')
+
+
+def test_a_sound_capture_or_defended_piece_counts_what_is_given_and_taken():
+    # Game 165, 11. Nxe7: the knight had just taken a bishop.
+    fen = 'r1b1k3/pppqb1p1/3p1pNn/4p3/2BnP2p/3P3P/PPP2PP1/RNBQ1RK1 w q - 3 11'
+    assert explain.sound(fen, 'g6e7', 'd7e7') == (
+        'Nxe7 ha già preso un alfiere, quindi 11… Qxe7 non cattura il cavallo gratis: è un cambio alla pari e dopo non perdi altro. '
+        'Sei in vantaggio di materiale: i cambi alla pari ti aiutano.')
+    assert explain.sound(fen, 'g6e7', 'a7a6') is None
+    # A defended knight: taken by a rook it wins material, by a bishop it is a trade.
+    rook = '4r1k1/8/8/8/8/3P4/8/2N3K1 w - - 0 1'
+    assert explain.sound(rook.replace('2N3K1', '6K1').replace('3P4', '2NP4'), 'c3e4', 'e8e4') == (
+        'Se 1… Rxe4 cattura il cavallo, riprendi una torre con 2. dxe4: prendi più di quanto perdi.')
+    assert explain.sound('6k1/8/8/5b2/8/2NP4/8/6K1 w - - 0 1', 'c3e4', 'f5e4').endswith('è un cambio alla pari e dopo non perdi altro.')

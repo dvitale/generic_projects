@@ -30,9 +30,4 @@ export function performanceFromAccuracies(accuracies:number[]):Performance|null{
   return {rating:round50(quantile(.5)),low:round50(quantile(.1)),high:round50(quantile(.9)),games:accuracies.length}
 }
 
-/** One game: needs the same minimum of moves as the calibration. */
-export function performanceFromAccuracy(accuracy:number|null,moves:number){
-  return accuracy===null||moves<calibration.minMoves?null:performanceFromAccuracies([accuracy])
-}
-
 export const calibrationInfo={source:calibration.source,games:calibration.games,minMoves:calibration.minMoves,validation:calibration.validation}

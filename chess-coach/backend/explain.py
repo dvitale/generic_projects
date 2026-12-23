@@ -5,6 +5,7 @@ escapes) and the engine line agrees on the material outcome. Otherwise the text 
 the line shows; with no verified motif it only names Stockfish's line as the source."""
 import chess
 
+from . import reach
 from .engine import expected
 from .insights import VALUES, features, material
 
@@ -247,6 +248,45 @@ def after_trade(board, positions, pv, me):
                                chess.square_name(square), chess.square_name(move.from_square)]
 
 
+def sound(fen, played, reply):
+    """Why a capture against a sound move takes nothing: what was given and what was taken. None without a capture to count.
+
+    Only for a move the engine already judged sound: «dopo non perdi altro» is its verdict, not a check made here."""
+    board, move = chess.Board(fen), chess.Move.from_uci(played)
+    me, grabbed, moved, san = board.turn, board.piece_at(move.to_square), board.piece_at(move.from_square), board.san(move)
+    after = board.copy(stack=False)
+    after.push(move)
+    answer = chess.Move.from_uci(reply)
+    lost, hitter = after.piece_at(answer.to_square), after.piece_at(answer.from_square)
+    if lost is None or move.promotion or answer.promotion:
+        return None
+    text, given, won = None, value(lost), None
+    if answer.to_square == move.to_square and grabbed and value(grabbed) >= value(moved):
+        won = value(grabbed)
+        text = f"{san} ha già preso {one(grabbed)}, quindi {label(after, answer)} non cattura {the(lost)} gratis"
+    else:
+        end = after.copy(stack=False)
+        end.push(answer)
+        back = min((m for m in end.legal_moves if m.to_square == answer.to_square), key=lambda m: value(end.piece_at(m.from_square)), default=None)
+        if back and value(hitter) >= given:
+            won = value(hitter)
+            text = f"Se {label(after, answer)} cattura {the(lost)}, riprendi {one(hitter)} con {label(end, back)}"
+    if text is None:
+        return None
+    if won > given:
+        return f"{text}: prendi più di quanto perdi."
+    ahead = ' Sei in vantaggio di materiale: i cambi alla pari ti aiutano.' if material(board, me) >= 3 and given >= 3 else ''
+    return f"{text}: è un cambio alla pari e dopo non perdi altro.{ahead}"
+
+
+def exchanged(board, positions, pv):
+    """The played move took a piece of the same value or more and is taken back at once: an exchange, not a piece left en prise."""
+    move = chess.Move.from_uci(pv[0])
+    grabbed, moved = board.piece_at(move.to_square), board.piece_at(move.from_square)
+    return (len(positions) > 2 and grabbed is not None and value(grabbed) >= 3 and value(grabbed) >= value(moved)
+            and chess.Move.from_uci(pv[1]).to_square == move.to_square)
+
+
 def refutation(board, played, positions, pv, lost):
     """Motif of the opponent's reply that wins material, with the squares to look at."""
     me, move = board.turn, chess.Move.from_uci(played)
@@ -435,6 +475,7 @@ def explain(fen, played, best, actual, choices=None):
     best_shown, best_shown_pv = extend(best_positions, best_pv)
     line_text, best_text = sans(shown, shown_pv, 1, len(shown_pv)), sans(best_shown, best_shown_pv, 0, len(best_shown_pv))
     focus, motif, text = [], None, None
+    exchange = exchanged(board, positions, pv)
     if mated:
         motif, text = 'mate', f"Dopo {san} {opponent} ha un matto in {abs(actual['mate'])}: {line_text}."
         end = positions[-1]
@@ -445,7 +486,7 @@ def explain(fen, played, best, actual, choices=None):
     elif missed:
         motif, text = 'missed_mate', f"Avevi un matto in {best['mate']}: {best_text}. {san} lo lascia sfuggire."
     # A motif needs the line to lose material, unless the line stops right after the reply.
-    elif (net - best_net <= -2 or len(positions) <= 3 and best['cp'] - actual['cp'] >= 150) and (
+    elif not (exchange and net >= 0) and (net - best_net <= -2 or len(positions) <= 3 and best['cp'] - actual['cp'] >= 150) and (
             found := refutation(board, played, positions, pv, taken[not me])):
         motif, text, focus = found
     elif net - best_net <= -2 and net < 0:
@@ -457,7 +498,8 @@ def explain(fen, played, best, actual, choices=None):
             motif, text = 'material', f"Dopo {san} la risposta più forte {articled('del', opponent)} ({line_text}) ti costa {pieces_text(lost or taken[not me])}{won}."
     elif net >= 0 and best_net - net >= 2 and (gained := balance(best_taken[me], best_taken[not me])[0]):
         # The move loses nothing: the point is the material the better move would have won, not a positional trend.
-        motif, text = 'missed_gain', f"{san} non perde materiale, ma lascia sfuggire un’occasione: c’era una mossa che vinceva {pieces_text(gained)}."
+        opening = f"{san} è un cambio e non perde materiale" if exchange else f"{san} non perde materiale"
+        motif, text = 'missed_gain', f"{opening}, ma lascia sfuggire un’occasione: c’era una mossa che vinceva {pieces_text(gained)}."
     else:
         # Checks that trade or win pieces are an exchange, not an attack on the king.
         checks = [i for i in range(1, len(positions) - 1) if positions[i].turn != me and positions[i + 1].is_check()
@@ -479,6 +521,8 @@ def explain(fen, played, best, actual, choices=None):
         else:
             # No verified motif: name the source and let the replayed line show the trend.
             motif, text = 'engine', f"Linea di Stockfish: {sans(shown, shown_pv, 0, len(shown_pv))}."
+            if exchange and net >= 0:
+                text += ' È un cambio e non perdi materiale: per Stockfish vale meno la posizione che resta.'
     gained, given = balance(best_taken[me], best_taken[not me])
     better, best_wins = None, best_net >= 2 and bool(gained)
     rival = next((c for c in choices or [] if c.get('pv') and c['pv'][0] not in (best_pv[0], played)
@@ -493,6 +537,10 @@ def explain(fen, played, best, actual, choices=None):
             better = f"Con {best_san} vincevi {pieces_text(gained)}{traded}: {best_text}."
         else:
             better = f"Stockfish preferisce {best_san}: {best_text}."
+    if motif == 'missed_gain' and better and reach.forks(fen, best_pv, 0):
+        prize = best_positions[2].piece_at(chess.Move.from_uci(best_pv[2]).to_square)
+        if prize and value(prize) >= 3:
+            better += (f" {best_san} dà scacco e attacca anche {the(prize)} in {best_pv[2][2:4]}: parato lo scacco, {pronoun(prize)} prendi.")
     if motif == 'after_trade' and better:
         square, first = chess.parse_square(focus[0]), chess.Move.from_uci(best_pv[0])
         back = chess.Move.from_uci(best_pv[2]) if len(best_positions) > 3 else None

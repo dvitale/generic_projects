@@ -38,17 +38,27 @@ def after_move(fen, uci):
     return board
 
 
+def loses(fen, actual):
+    """Mated, or material down once the exchanges of the line are over: what the player can count on the board."""
+    if actual['mate'] is not None:
+        return actual['mate'] < 0
+    board = chess.Board(fen)
+    positions, taken = explain.walk(board, actual['pv'])
+    return explain.settled(positions, actual['pv'], board.turn, taken) < explain.material(board, board.turn)
+
+
 def kind(fen, played, best, actual):
-    """'danger': a blunder punished at once by a capture, a check or a mate; 'sound': a good move that leaves the opponent
-    a capture or a check, so looking for one is always needed; None: anything else, never asked."""
+    """'danger': a blunder punished at once by a capture, a check or a mate, that loses material or the king; 'sound': a good
+    move that loses nothing and leaves the opponent a capture or a check, so looking for one is always needed; None: anything
+    else, never asked. An even trade that only misses something better is a mistake, but not an unsafe move."""
     if not best['pv'] or not actual['pv'] or not prevention.safe(best):
         return None
     after = after_move(fen, played)
     if after.is_game_over():
         return None
     if prevention.blunder(best, actual):
-        return 'danger' if len(actual['pv']) > 1 and forcing(after, chess.Move.from_uci(actual['pv'][1])) else None
-    return 'sound' if prevention.drop(best, actual) < SOUND_DROP and any(forcing(after, m) for m in after.legal_moves) else None
+        return 'danger' if len(actual['pv']) > 1 and forcing(after, chess.Move.from_uci(actual['pv'][1])) and loses(fen, actual) else None
+    return 'sound' if prevention.drop(best, actual) < SOUND_DROP and any(forcing(after, m) for m in after.legal_moves) and not loses(fen, actual) else None
 
 
 def items_of(row):
@@ -112,7 +122,8 @@ def install(app, database, now):
     def safety_next():
         with database() as con:
             pending = con.execute('SELECT * FROM safety_checks WHERE answered_at IS NULL ORDER BY created_at DESC LIMIT 1').fetchone()
-            if pending:
+            # A question left open under an older rule is not asked again.
+            if pending and kind(pending['fen'], pending['move'], *(json.loads(pending['evidence'])[k] for k in ('best', 'actual'))) == ('sound' if pending['safe'] else 'danger'):
                 return question(pending)
             rows = con.execute("SELECT id,revision,analysis,analysis_version FROM games WHERE analysis IS NOT NULL AND source IN ('maia','drill','pgn')").fetchall()
             last = {r['position']: {'right': right(r['outcome']), 'at': r['answered_at']} for r in con.execute(
@@ -163,6 +174,9 @@ def install(app, database, now):
             # Any reply that keeps the move a blunder punishes it, not only Stockfish's first choice.
             punishes = body.reply == actual['pv'][1] or prevention.blunder(best, after_reply)
             outcome = 'punished' if punishes else 'sensed'
+        # The capture to count: the one the player feared, else Stockfish's reply.
+        answered = body.reply if reply else actual['pv'][1] if len(actual['pv']) > 1 else None
+        why = explain.sound(row['fen'], row['move'], answered) if row['safe'] and answered else None
         with database() as con:
             con.execute('BEGIN IMMEDIATE')
             saved = con.execute('UPDATE safety_checks SET said_safe=?,reply=?,outcome=?,answered_at=? WHERE id=? AND answered_at IS NULL',
@@ -177,4 +191,4 @@ def install(app, database, now):
                 'after': objective(actual, white), 'reply': after.san(reply) if reply else None,
                 'replyScore': objective(after_reply, white) if after_reply else None,
                 'bestReply': actual['san'][1] if len(actual['san']) > 1 else None,
-                'explanation': line, 'gameId': row['game_id'], 'ply': row['ply'], 'number': row['number'], 'summary': totals}
+                'explanation': line, 'why': why, 'gameId': row['game_id'], 'ply': row['ply'], 'number': row['number'], 'summary': totals}

@@ -1,5 +1,5 @@
 import {test,expect} from '@playwright/test'
-import {performanceFromAccuracies,performanceFromAccuracy} from '../src/performance'
+import {performanceFromAccuracies} from '../src/performance'
 
 test('the estimate starts from every level alike and narrows as games add up',()=>{
   const one=performanceFromAccuracies([80])!,ten=performanceFromAccuracies(Array(10).fill(80))!
@@ -7,8 +7,7 @@ test('the estimate starts from every level alike and narrows as games add up',()
   expect(performanceFromAccuracies(Array(10).fill(60))!.rating).toBeLessThan(performanceFromAccuracies(Array(10).fill(90))!.rating)
   for(const p of [one,ten]){expect(p.low).toBeGreaterThanOrEqual(600);expect(p.high).toBeLessThanOrEqual(2600)}
   expect(performanceFromAccuracies([])).toBeNull()
-  expect(performanceFromAccuracy(80,9)).toBeNull()
-  expect(performanceFromAccuracy(80,12)).toEqual(one)
+  expect(performanceFromAccuracies([150])).toEqual(performanceFromAccuracies([100]))
 })
 
 test('Progressi estimates the performance from the analysed games against Maia',async({page,request})=>{

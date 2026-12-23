@@ -71,6 +71,7 @@ def test_a_sound_move_is_trusted_or_a_false_alarm(client):
     assert answer(client, client.post('/api/safety/next').json(), safe=True).json()['outcome'] == 'trusted'
     r = answer(client, client.post('/api/safety/next').json(), safe=False, reply='d8d5').json()
     assert r['outcome'] == 'false_alarm' and not r['right'] and r['replyScore'] and r['explanation'] is None
+    assert r['why'] == 'exd5 ha già preso un pedone, quindi 2… Qxd5 non cattura il pedone gratis: è un cambio alla pari e dopo non perdi altro.'
     assert client.get('/api/safety/summary').json()['sound'] == 2
 
 
@@ -84,6 +85,24 @@ def test_moves_in_between_are_never_asked(client):
     assert ask('h5h4', best, evidence(-800, pv=['h5h4', 'a7a6'])) is None
     assert ask('h5h4', best, evidence(-100, pv=['h5h4', 'd8h4'])) is None
     assert ask('h5e5', evidence(-300, pv=['f1c4']), evidence(-900, pv=['h5e5', 'c6e5'])) is None
+
+
+def test_an_even_trade_is_never_called_unsafe_and_an_old_question_about_it_is_dropped(client):
+    # Knights traded: a blunder for the score, but nothing is lost on the board. With a piece falling afterwards it is a danger.
+    fen = '4k3/8/2n5/8/3n4/5N2/8/4K1R1 w - - 0 1'
+    best, trade = evidence(500, pv=['g1g8']), ['f3d4', 'c6d4']
+    assert safety.kind(fen, 'f3d4', best, evidence(-300, pv=trade)) is None
+    assert safety.kind(fen, 'f3d4', best, evidence(-300, pv=trade + ['g1g2', 'd4f3', 'e1e2', 'f3g1'])) is None  # The rook had moved: nothing taken.
+    assert safety.kind(fen, 'f3d4', best, evidence(-300, pv=trade + ['e1f2', 'd4f3', 'f2f1', 'f3g1'])) == 'danger'
+    assert safety.kind(fen, 'f3d4', best, evidence(-99990, mate=-5, pv=trade)) == 'danger'
+    # A good score does not make a piece given away safe.
+    assert safety.kind(fen, 'g1g6', evidence(900, pv=['f3d4']), evidence(890, pv=['g1g6', 'd4f3'])) is None
+    danger()
+    with main.database() as con:
+        con.execute('INSERT INTO safety_checks(id,created_at,game_id,ply,position,fen,move,safe,evidence) VALUES(?,?,?,?,?,?,?,?,?)',
+                    ('old', main.now(), 'danger', 0, 'p', fen, 'f3d4', 0, json.dumps({'best': best, 'actual': evidence(-300, pv=trade)})))
+    q = client.post('/api/safety/next').json()
+    assert q['id'] != 'old' and q['move'] == 'h5e5' and client.post('/api/safety/next').json()['id'] == q['id']
 
 
 def test_the_first_moves_are_left_out(client, monkeypatch):

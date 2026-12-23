@@ -27,3 +27,15 @@ test('Is it safe: the answer comes from the server and a danger is punished on t
   await expect(page.getByRole('button',{name:'Rivedi nella partita #7'})).toBeVisible()
   await page.screenshot({path:'test-results/safety-answer.png',fullPage:true})
 })
+
+test('A false alarm on a trade counts the pieces given and taken',async({page})=>{
+  await page.route('**/api/safety/summary',r=>r.fulfill({json:totals}))
+  await page.route('**/api/safety/next',r=>r.fulfill({json:question}))
+  const why='Nxe7 ha già preso un alfiere: è un cambio alla pari e dopo non perdi altro.'
+  await page.route('**/api/safety/q1/answer',r=>r.fulfill({json:{outcome:'trusted',right:true,safe:true,before:'+0,30',after:'+0,30',reply:null,replyScore:null,bestReply:null,explanation:null,why,gameId:'g',ply:4,number:7,summary:totals}}))
+  await page.goto('/?section=safety')
+  await expect(page.getByText('Un cambio alla pari è sicuro se dopo non perdi altro')).toBeVisible()
+  await page.getByRole('button',{name:'Inizia →'}).click()
+  await page.getByRole('button',{name:'Sì, è sicura'}).click()
+  await expect(page.getByText(why)).toBeVisible()
+})

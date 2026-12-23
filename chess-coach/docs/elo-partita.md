@@ -54,7 +54,7 @@ Per ridurre realmente l’incertezza servono più partite o decisioni informativ
 
 ## Prestazione stimata dalla precisione
 
-Da ottobre 2026 Rivedi mostra, sotto la **Precisione**, una **Prestazione stimata** per ciascun lato, e **Progressi** la stessa stima sulle ultime 10 partite analizzate contro Maia. È un metodo diverso dalla somiglianza con Maia: usa la qualità delle mosse secondo Stockfish, non quanto sono tipiche di un livello.
+**Progressi** mostra una **Prestazione stimata** sulle ultime 10 partite analizzate contro Maia. Fino al 23 dicembre 2026 compariva anche in Rivedi per la singola partita: è stata tolta perché una sola precisione non distingue i livelli e la mediana finisce verso il centro della scala (con il 70%, la mediana dei 600, dava circa 1400). È un metodo diverso dalla somiglianza con Maia: usa la qualità delle mosse secondo Stockfish, non quanto sono tipiche di un livello.
 
 **Calibrazione.** `scripts/calibrate_accuracy_rating.py` legge in streaming l’archivio Lichess `lichess_db_standard_rated_2025-09.pgn.zst` (CC0, non viene salvato) e tiene le partite rated rapid e classical (durata stimata base + 40 × incremento ≥ 480 s), dalla posizione iniziale, terminate normalmente o per tempo, con l’analisi di Lichess su ogni mossa e almeno 10 mosse per lato: 150.000 partite, 299.553 giocatori. La precisione usa la stessa formula di `web/src/accuracy.ts`, con +0,15 per la posizione iniziale come Lichess. Il risultato è `web/src/data/accuracy-rating.json`: per ogni livello da 600 a 2600, a passi di 100 (i rating fuori vanno al primo o all’ultimo), la probabilità di ciascuna precisione, smussata di 3 punti di precisione e di un livello.
 
@@ -76,6 +76,6 @@ Con una sola partita l’intervallo è largo e prudente; anche con 10 resta circ
 - Scala Lichess rapid e classical, non FIDE né chess.com.
 - La nostra analisi usa Stockfish a 12.000 nodi per posizione, quella di Lichess è più profonda: le precisioni non sono perfettamente confrontabili.
 - Le partite contro Maia sono senza orologio, quelle di calibrazione a tempo.
-- In Progressi contano solo le partite contro Maia dalla posizione iniziale, analizzate per intero, con almeno 10 mosse proprie; sono esclusi Drill, PGN importati (possono essere partite di altri) e le mosse giocate dopo un suggerimento. In Rivedi servono almeno 10 mosse non obbligate.
+- In Progressi contano solo le partite contro Maia dalla posizione iniziale, analizzate per intero, con almeno 10 mosse proprie; sono esclusi Drill, PGN importati (possono essere partite di altri) e le mosse giocate dopo un suggerimento.
 
 Per rifare la calibrazione su un altro mese: `.venv/bin/python scripts/calibrate_accuracy_rating.py --month AAAA-MM [--games 150000]` (circa 8 minuti ogni 100.000 partite), poi `make build`.
