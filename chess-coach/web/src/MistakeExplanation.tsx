@@ -1,4 +1,4 @@
-import {useEffect,useMemo,useState} from 'react'
+import {useEffect,useMemo,useRef,useState} from 'react'
 import {Chess} from 'chess.js'
 import Board from './Board'
 import FloatingPanel from './FloatingPanel'
@@ -139,7 +139,9 @@ export function ShowLine({fen,line,title}:{fen:string;line:string[];title:string
 
 /** Plain-language reason for a mistake, with the refuting line replayable on a small board. */
 export default function MistakeExplanation({explanation}:{explanation?:Explanation|null}){
-  const [open,setOpen]=useState(false)
+  const [open,setOpen]=useState(false),board=useRef<HTMLDivElement>(null)
+  // The review column scrolls on its own: without this the board opens below its edge and the button seems to do nothing.
+  useEffect(()=>{if(open)board.current?.scrollIntoView({block:'nearest'})},[open])
   if(!explanation)return null
   // Without a simple reason the lines stay behind «Mostra», for whoever wants them.
   const engine=explanation.motif==='engine'
@@ -152,6 +154,6 @@ export default function MistakeExplanation({explanation}:{explanation?:Explanati
       :<button className="quiet" aria-expanded={open} onClick={()=>setOpen(!open)}>{open?'Nascondi la variante':'Guarda la variante sulla scacchiera'}</button>}
     {open&&(engine
       ?<FloatingPanel title="Linea di Stockfish" onClose={()=>setOpen(false)}><LineReplay explanation={explanation} autoplay/></FloatingPanel>
-      :<LineReplay explanation={explanation} explore/>)}
+      :<div ref={board}><LineReplay explanation={explanation} explore/></div>)}
   </div>
 }

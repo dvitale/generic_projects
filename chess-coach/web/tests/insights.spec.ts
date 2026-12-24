@@ -52,6 +52,11 @@ test('a serious mistake is explained in plain words and its refutation replays o
   const summary=page.getByRole('region',{name:'Riepilogo della partita'})
   await summary.getByRole('button',{name:/^Vai a 3\. Qxe5\+/}).click()
   await expect(summary.getByLabel('Perché è un errore')).toContainText('la donna in e5 non è difesa')
+  // The summary column scrolls on its own: the board must come into view, not open below its edge.
+  await summary.getByRole('button',{name:'Guarda la variante sulla scacchiera'}).click()
+  await expect(summary.locator('.mistake-explanation-board .line-replay-stage')).toBeInViewport({ratio:.95})
+  await expect(summary.getByRole('button',{name:'Mossa successiva della variante'})).toBeInViewport()
+  await page.screenshot({path:'test-results/variation-in-view.png'})
   await page.getByRole('tab',{name:'Mosse',exact:true}).click()
   const review=page.getByRole('region',{name:'Revisione passo passo'})
   await review.getByLabel('Mossa da confrontare').selectOption('4')

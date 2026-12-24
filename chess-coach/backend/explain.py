@@ -19,7 +19,7 @@ TITLES = {'mate': 'Matto contro', 'missed_mate': 'Matto non visto', 'hanging': '
           'skewer': 'Infilata', 'fork': 'Attacco doppio', 'trapped': 'Pezzo intrappolato',
           'after_trade': 'In presa dopo il cambio', 'discovered': 'Attacco di scoperta', 'pin': 'Inchiodatura', 'promotion': 'Promozione avversaria',
           'material': 'Perdita di materiale', 'pressure': 'Pezzo inchiodato', 'missed_gain': 'Occasione mancata', 'king': 'Re esposto', 'positional': 'Svantaggio di posizione',
-          'reply': 'Attacco permesso', 'missed_idea': 'Idea non vista', 'engine': 'Nessuna regola semplice'}
+          'reply': 'Attacco permesso', 'missed_idea': 'Idea non vista', 'queens': 'Cambio delle donne', 'engine': 'Nessuna regola semplice'}
 MIN_LOSS = 80
 # Queen paper (arXiv 2610.03695): the better move is presented as the point only when it beats every other choice by
 # UNIQUE expected score; otherwise several moves were good and the text says so instead of claiming its motif.
@@ -510,6 +510,28 @@ def idea(board, positions, best_positions, best_pv, opponent, best_san, wins):
     return None
 
 
+def queens_off(board, positions, pv, best_positions, best_pv, san, best_san):
+    """The played move lets the queens go at once while the opponent's king is the bare one; the better line keeps them on."""
+    me = board.turn
+    both = lambda b: b.pieces(chess.QUEEN, me) and b.pieces(chess.QUEEN, not me)
+    gone = next((i for i, b in enumerate(positions[:4]) if not b.queens), None)
+    if not both(board) or gone is None or len(best_positions) < 4 or not all(both(b) for b in best_positions):
+        return None
+    after, king = best_positions[1], best_positions[1].king(not me)
+    if features(after, not me)['kingShield'] or len(features(after, me)['kingShield']) < 2:
+        return None
+    # The queen that stays must have something to do there: a check in the better line.
+    check = next((i for i in range(0, len(best_positions) - 1, 2) if best_positions[i + 1].is_check()
+                  and best_positions[i].piece_type_at(chess.Move.from_uci(best_pv[i]).from_square) == chess.QUEEN), None)
+    if check is None:
+        return None
+    # The capture of a queen that completes the trade; the played move itself needs no second mention.
+    trade = f" ({sans(positions, pv, 1, gone - 1)})" if gone > 1 else ''
+    how = f"dava subito scacco con {best_san}" if check == 0 else f"poteva dare scacco con {label(best_positions[check], chess.Move.from_uci(best_pv[check]))}"
+    return (f"{san} porta al cambio delle donne{trade}, ma il re avversario in {chess.square_name(king)} non ha pedoni davanti e il tuo sì: "
+            f"conveniva tenerle per attaccarlo. Con {best_san} la tua donna restava in gioco e {how}."), [chess.square_name(king)]
+
+
 def idle(board, played, best_move, after, alternative):
     """The piece (not the queen: more squares are no merit early on) left with 3 squares or less, at least 3 less than after the better move."""
     def spot(move, square):
@@ -627,6 +649,8 @@ def explain(fen, played, best, actual, choices=None):
             motif, (text, focus) = 'reply', found
         elif found := idea(board, positions, best_positions, best_pv, opponent, best_san, best_net > net):
             motif, (text, focus) = 'missed_idea', found
+        elif net >= best_net and (found := queens_off(board, positions, pv, best_positions, best_pv, san, best_san)):
+            motif, (text, focus) = 'queens', found
         elif reasons := positional(board, played, best_pv[0], best_san, opponent):
             # What the board shows, without passing a small weakness off as the whole of a big loss.
             motif, text = 'positional', f"Non perdi materiale subito. La differenza che si vede: {san} {' e '.join(reasons)}."
@@ -636,7 +660,8 @@ def explain(fen, played, best, actual, choices=None):
             motif, text = 'engine', (f"{san + ' è un cambio e non perde materiale. ' if exchange and net >= 0 else ''}Qui non c’è una regola semplice da imparare: "
                                      f"la differenza con {best_san} si vede solo calcolando a lungo. Se non la vedi, passa oltre.")
     gained, given = balance(best_taken[me], best_taken[not me])
-    better, best_wins = None, best_net >= 2 and bool(gained)
+    # What the played line wins as well is no merit of the better move (game 301, 20. Qxd5: both captures take the same knight).
+    better, best_wins = None, best_net >= 2 and bool(gained) and (mated or best_net > net)
     rival = next((c for c in choices or [] if c.get('pv') and c['pv'][0] not in (best_pv[0], played)
                   and expected(best) - expected(c) < UNIQUE), None)
     if motif != 'missed_mate':
@@ -649,6 +674,8 @@ def explain(fen, played, best, actual, choices=None):
             better = f"Con {best_san} vincevi {pieces_text(gained)}{traded}: {best_text}."
         else:
             better = f"Stockfish preferisce {best_san}: {best_text}."
+            if best_net == net >= 2 and not mated:
+                better += ' Il materiale guadagnato è lo stesso con le due mosse.'
     if motif == 'engine':  # The lines stay behind «Mostra».
         better = f"Stockfish preferisce {best_san}" + (f", ma quasi altrettanto buona era {board.san(chess.Move.from_uci(rival['pv'][0]))}." if rival else '.')
     if motif == 'missed_gain' and better and reach.forks(fen, best_pv, 0):

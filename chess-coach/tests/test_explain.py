@@ -75,7 +75,7 @@ def test_small_losses_and_best_moves_have_no_explanation():
 def test_insights_carry_the_explanation():
     b = chess.Board('4r1k1/5ppp/8/4B3/8/8/5PPP/6K1 w - - 0 1')
     result = insights.public(insights.compare(b.fen(), 'h2h3', value(b, ['e5c3', 'e8e2'], 0), value(b, ['h2h3', 'e8e5'], -400)))
-    assert insights.VERSION == 14 and result['explanation']['motif'] == 'ignored_threat'
+    assert insights.VERSION == 15 and result['explanation']['motif'] == 'ignored_threat'
 
 
 def test_a_line_cut_in_the_middle_of_an_exchange_does_not_hide_a_lost_piece():
@@ -254,3 +254,19 @@ def test_a_passive_piece_is_named_with_its_squares_and_a_big_loss_is_not_blamed_
     assert big['motif'] == 'positional' and 'lascia la torre in e1 con una casa sola a disposizione, mentre dopo Bf1 ne avrebbe 10' in big['text']
     assert big['text'].endswith('Da sola non spiega tutta la perdita: il resto si vede solo calcolando a lungo.')
     assert 'Da sola' not in why(fen, best, played, best_cp=120, actual_cp=0)['text']
+
+
+def test_the_same_material_on_both_lines_is_no_gain_and_a_queen_trade_against_a_bare_king_is_the_reason():
+    # Game 301, 20. Qxd5: both captures take the knight back, but only one keeps the queens on.
+    fen = '2kr2r1/p2qb3/p6p/2pnB1p1/P1P5/8/5PPP/R2Q1RK1 w - - 0 20'
+    best = ['c4d5', 'd7d5', 'd1g4', 'd5d7', 'g4c4', 'g8g6', 'f1e1', 'g6b6']
+    played = ['d1d5', 'd7d5', 'c4d5', 'd8d5', 'f2f4', 'c8d7', 'g2g3', 'c5c4']
+    result = why(fen, best, played, best_cp=220, actual_cp=-50)
+    assert result['motif'] == 'queens' and result['title'] == 'Cambio delle donne' and result['focus'] == ['c8']
+    assert result['text'] == ('Qxd5 porta al cambio delle donne (20… Qxd5 21. cxd5), ma il re avversario in c8 non ha pedoni davanti e il tuo sì: '
+                              'conveniva tenerle per attaccarlo. Con cxd5 la tua donna restava in gioco e poteva dare scacco con 21. Qg4+.')
+    assert 'vincevi' not in result['better'] and result['better'].endswith('Il materiale guadagnato è lo stesso con le due mosse.')
+    assert result['bestWins'] is False
+    # With pawns in front of the king the trade is not blamed.
+    covered = why(fen.replace('p2qb3', 'pppqb3').replace('p6p', '7p'), best, played, best_cp=220, actual_cp=-50)
+    assert covered is None or covered['motif'] != 'queens'
