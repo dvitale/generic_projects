@@ -50,6 +50,9 @@ test('a serious mistake is explained in plain words and its refutation replays o
   await page.getByRole('button',{name:'Partite',exact:true}).click()
   await page.locator('.game-list button').filter({hasText:game.title}).first().click()
   const summary=page.getByRole('region',{name:'Riepilogo della partita'})
+  // Each percentage says what it measures when pointed at.
+  await expect(summary.getByRole('row').filter({hasText:/Precisione/})).toHaveAttribute('title',/^Quanto sono costate/)
+  await expect(summary.getByRole('row').filter({hasText:'Senza perdite rilevanti'})).toHaveAttribute('title',/^Quante mosse sono state buone/)
   await summary.getByRole('button',{name:/^Vai a 3\. Qxe5\+/}).click()
   await expect(summary.getByLabel('Perché è un errore')).toContainText('la donna in e5 non è difesa')
   // The summary column scrolls on its own: the board must come into view, not open below its edge.

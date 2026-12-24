@@ -90,8 +90,10 @@ export default function ReviewSummary({game,cursor,onPosition}:{game:Game;cursor
     {reviewed?<table className="review-table" aria-label="Confronto tra i due lati">
       <thead><tr><th scope="col"><span className="side-dot side-dot-w" aria-hidden="true"/>{sides[0].name}</th><td/><th scope="col"><span className="side-dot side-dot-b" aria-hidden="true"/>{sides[1].name}</th></tr></thead>
       <tbody>
-        <tr className="review-score"><td><b className="score-chip score-chip-w">{percent(accuracy.w)}</b></td><th scope="row" title="Formula di Lichess: deriva dalla probabilità di vittoria stimata persa a ogni mossa, con più peso ai momenti tesi. Non è un Elo.">Precisione</th><td><b className="score-chip score-chip-b">{percent(accuracy.b)}</b></td></tr>
-        <tr className="review-score"><td><b>{percent(sides[0].sound)}</b></td><th scope="row">Senza perdite rilevanti</th><td><b>{percent(sides[1].sound)}</b></td></tr>
+        <tr className="review-score" title="Quanto sono costate le mosse giocate. Formula di Lichess: per ogni mossa conta la probabilità di vittoria ceduta, con più peso ai momenti tesi. È una media, non un Elo: può essere alta anche in una partita persa.">
+          <td><b className="score-chip score-chip-w">{percent(accuracy.w)}</b></td><th scope="row">Precisione</th><td><b className="score-chip score-chip-b">{percent(accuracy.b)}</b></td></tr>
+        <tr className="review-score" title="Quante mosse sono state buone: quelle «Scelta di Stockfish» e «Buona scelta» (perdono meno di 0,80) sul totale. Non dice quanto sono gravi le altre. Escluse le mosse obbligate e quelle giocate dopo un suggerimento.">
+          <td><b>{percent(sides[0].sound)}</b></td><th scope="row">Senza perdite rilevanti</th><td><b>{percent(sides[1].sound)}</b></td></tr>
         {kinds.map(k=><tr key={k} className={`review-count count-${k}`}><td>{sides[0].count[k]}</td><th scope="row"><MoveClassIcon kind={k}/>{moveClassInfo[k].label}</th><td>{sides[1].count[k]}</td></tr>)}
       </tbody>
     </table>:<p className="muted">Analizza la partita per classificare le mosse di entrambi i lati.</p>}
