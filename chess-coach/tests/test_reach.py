@@ -92,3 +92,16 @@ def test_a_puzzle_is_hard_only_if_it_was_in_every_game(client):
         con.execute("INSERT INTO exercise_sources VALUES('ex','g2',0,'2026-12-23')")
         main.retire_obsolete_exercises(con)
         assert con.execute("SELECT hard FROM exercises WHERE id='ex'").fetchone()[0] == 0
+
+
+def test_a_piece_given_and_taken_back_in_the_line_is_not_lost_but_one_the_reply_takes_is():
+    value = lambda cp, line: {'cp': cp, 'mate': None, 'pv': line.split()}
+    # Game 303, 14. e6: a rook for a knight, then the rook in a8.
+    e6 = {'fen': 'r2qk2r/3bbpp1/p1n4p/1p1BP3/2pP4/5N2/PP3PPP/R1BQR1K1 w kq - 1 14', 'best': value(573, 'd5e4 e7b4'),
+          'actual': value(318, 'e5e6 f7e6 e1e6 d7e6 d5c6 e8f8 f3e5 f8g8 c6a8 d8a8')}
+    assert not reach.within(e6)
+    # The same line stopped before the rook falls still shows a loss.
+    assert reach.within({**e6, 'actual': value(318, 'e5e6 f7e6 e1e6 d7e6 d5c6 e8f8')})
+    # A knight the reply takes at once stays within reach, whatever comes back later.
+    knight = {'fen': '4k1r1/8/3p4/8/8/5N2/8/4K1R1 w - - 0 1', 'best': value(0, 'g1g8'), 'actual': value(-300, 'f3e5 d6e5 g1g8 e8e7 g8g7')}
+    assert reach.within(knight)

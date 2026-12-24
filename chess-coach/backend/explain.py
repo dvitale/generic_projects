@@ -553,7 +553,7 @@ def idle(board, played, best_move, after, alternative):
     return found
 
 
-def positional(board, played, best_move, best_san, opponent):
+def positional(board, played, best_move, best_san, opponent, big=False):
     me = board.turn
     after, alternative = board.copy(stack=False), board.copy(stack=False)
     after.push_uci(played)
@@ -570,7 +570,8 @@ def positional(board, played, best_move, best_san, opponent):
         reasons.append(f"ti lascia un pedone isolato in {', '.join(new)}")
     if mine['doubled'] > mine_alt['doubled']:
         reasons.append('ti lascia pedoni doppiati')
-    if len(reasons) < 2 and (found := idle(board, played, best_move, after, alternative)):
+    # The squares of one piece never account for a big loss: naming them there sounds arbitrary (game 303, 14. e6).
+    if not big and len(reasons) < 2 and (found := idle(board, played, best_move, after, alternative)):
         piece, here, there, few, many = found
         squares = 'senza case' if few == 0 else 'con una casa sola' if few == 1 else f'con {few} case'
         place = f" in {chess.square_name(there)}" if there != here else ''
@@ -651,7 +652,7 @@ def explain(fen, played, best, actual, choices=None):
             motif, (text, focus) = 'missed_idea', found
         elif net >= best_net and (found := queens_off(board, positions, pv, best_positions, best_pv, san, best_san)):
             motif, (text, focus) = 'queens', found
-        elif reasons := positional(board, played, best_pv[0], best_san, opponent):
+        elif reasons := positional(board, played, best_pv[0], best_san, opponent, best['cp'] - actual['cp'] >= 180):
             # What the board shows, without passing a small weakness off as the whole of a big loss.
             motif, text = 'positional', f"Non perdi materiale subito. La differenza che si vede: {san} {' e '.join(reasons)}."
             if best['cp'] - actual['cp'] >= 180:

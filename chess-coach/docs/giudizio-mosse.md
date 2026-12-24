@@ -15,7 +15,7 @@ Fino al 3 novembre 2026 la perdita era la differenza grezza in centesimi tra la 
 - **Alla tua portata o difficile** (dal 23 dicembre 2026, `backend/reach.py`). Un errore (da 180) è *alla tua portata* se il danno si vede guardando una mossa avanti; altrimenti è *difficile*, giallo in Rivedi con «?». È alla portata se vale almeno una condizione:
   - c'era un matto in 1 o 2 mosse;
   - dopo la mossa c'è un matto contro in 3 mosse o meno;
-  - la risposta, con le catture che la seguono subito, toglie almeno 2 punti di materiale;
+  - la risposta, con le catture che la seguono subito, toglie almeno 2 punti di materiale. Se la risposta in sé non li prende e la variante, alla fine, li restituisce, non conta: è un pezzo dato e ripreso (dal 24 dicembre 2026; nella #303 14. e6 fxe6 15. Rxe6 Bxe6 16. Bxc6+ e poi Bxa8 era rosso per una torre che si riprende). Sulle partite analizzate cambia solo quella mossa su 485 errori;
   - la risposta è una **forchetta con scacco**: un pezzo dà scacco, il re si sposta e lo stesso pezzo cattura, con almeno 2 punti di materiale persi (nella #280 6. a3 Nc2+ 7. Kd2 Nxa1). Aggiunta il 23 dicembre 2026: nelle partite contro Maia e nei drill ha portato alla portata 7 errori difficili su 280. Se dopo lo scacco cattura un altro pezzo, l'errore resta difficile;
   - la mossa migliore era una presa che ne guadagnava subito almeno 2;
   - la mossa migliore era una forchetta con scacco che ne guadagnava almeno 2, e non l'hai vista (nella #291 12. Qxe7+ invece di 12. Qc8+ e 13. Qxb7). Aggiunta il 23 dicembre 2026: 8 errori difficili su 293 sono passati alla portata.

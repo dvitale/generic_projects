@@ -75,7 +75,7 @@ def test_small_losses_and_best_moves_have_no_explanation():
 def test_insights_carry_the_explanation():
     b = chess.Board('4r1k1/5ppp/8/4B3/8/8/5PPP/6K1 w - - 0 1')
     result = insights.public(insights.compare(b.fen(), 'h2h3', value(b, ['e5c3', 'e8e2'], 0), value(b, ['h2h3', 'e8e5'], -400)))
-    assert insights.VERSION == 15 and result['explanation']['motif'] == 'ignored_threat'
+    assert insights.VERSION == 16 and result['explanation']['motif'] == 'ignored_threat'
 
 
 def test_a_line_cut_in_the_middle_of_an_exchange_does_not_hide_a_lost_piece():
@@ -247,13 +247,13 @@ def test_a_single_pawn_lost_at_once_is_a_reason():
     assert result['motif'] == 'ignored_threat' and result['text'].startswith('Il pedone in f2 era già attaccato e b5 non lo protegge')
 
 
-def test_a_passive_piece_is_named_with_its_squares_and_a_big_loss_is_not_blamed_on_it():
+def test_a_passive_piece_is_named_with_its_squares_but_never_as_the_reason_for_a_big_loss():
     # Game 257, 21. Rad1.
     fen, best, played = 'r2q1rk1/5p1p/2bp2p1/8/1p5n/1P4N1/P2QBPPP/R3R1K1 w - - 2 21', ['e2f1', 'd8f6'], ['a1d1', 'd6d5']
-    big = why(fen, best, played, best_cp=298, actual_cp=0)
-    assert big['motif'] == 'positional' and 'lascia la torre in e1 con una casa sola a disposizione, mentre dopo Bf1 ne avrebbe 10' in big['text']
-    assert big['text'].endswith('Da sola non spiega tutta la perdita: il resto si vede solo calcolando a lungo.')
-    assert 'Da sola' not in why(fen, best, played, best_cp=120, actual_cp=0)['text']
+    small = why(fen, best, played, best_cp=120, actual_cp=0)
+    assert small['motif'] == 'positional' and 'lascia la torre in e1 con una casa sola a disposizione, mentre dopo Bf1 ne avrebbe 10' in small['text']
+    assert 'Da sola' not in small['text']
+    assert why(fen, best, played, best_cp=298, actual_cp=0)['motif'] == 'engine'
 
 
 def test_the_same_material_on_both_lines_is_no_gain_and_a_queen_trade_against_a_bare_king_is_the_reason():
