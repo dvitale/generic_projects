@@ -649,6 +649,10 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .trend-badge{font-weight:800;padding:2px 8px;border-radius:var(--r-pill);background:var(--surface-3);font-size:var(--fs-xs)}
 .trend-better{background:var(--success-bg);color:var(--success)}
 .trend-worse{background:var(--error-bg);color:var(--error)}
+.habit-table{width:100%;border-collapse:collapse;font-size:var(--fs-sm);margin:10px 0}
+.habit-table th,.habit-table td{text-align:right;padding:7px 4px;border-bottom:1px solid var(--border);font-variant-numeric:tabular-nums}
+.habit-table th:first-child{text-align:left}.habit-table tbody th{font-weight:600}
+.habit-line{font-size:var(--fs-sm);color:var(--text-2)}
 .learning-progress details{margin:12px 0}
 .learning-progress details>summary{font-weight:600}
 .theme-row{display:flex;justify-content:space-between;gap:15px;padding:12px 0;border-bottom:1px solid var(--border);font-size:var(--fs-sm)}

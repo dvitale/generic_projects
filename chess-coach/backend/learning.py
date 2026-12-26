@@ -7,6 +7,7 @@ import uuid
 import chess
 from fastapi import HTTPException
 
+from . import habits
 from .engine import ERROR_CP, INACCURACY_CP, flagged, load_analysis, severity
 from .points import breakdown
 
@@ -61,9 +62,12 @@ def game_quality(con, row):
         marked.append({'ply': d['ply'], 'san': d['playedSan'], 'moveNumber': board.fullmove_number,
                         'color': 'w' if board.turn else 'b',
                         'kind': 'missed-mate' if d.get('missedMate') else 'hard' if d.get('hard') else 'error' if d['loss'] >= ERROR_CP else 'inaccuracy',
-                        'lossCp': d['loss'] if d['best'].get('mate') is None and d['actual'].get('mate') is None else None})
+                        'lossCp': d['loss'] if d['best'].get('mate') is None and d['actual'].get('mate') is None else None,
+                        **habits.timing(row, d)})
     return {**quality(items), 'flagged': marked, 'ready': bool(row['analysis']) and row['analysis_version'] == len(json.loads(row['moves'])),
-            'moments': [{'ply':d['ply'],'san':d['playedSan'],'loss':d['loss'],'label':d['label'],'hard':bool(d.get('hard'))} for d in sorted(items,key=lambda d:(bool(d.get('hard')),-severity(d)))[:3] if flagged(d)]}
+            # What the result hides: the lapses played at once and the errors the opponent gave back (backend/habits.py).
+            'quickSeconds': habits.QUICK_SECONDS, 'givenBack': habits.given_back(row, items) if items else None,
+            'moments': [{'ply':d['ply'],'san':d['playedSan'],'loss':d['loss'],'label':d['label'],'hard':bool(d.get('hard')),**habits.timing(row, d)} for d in sorted(items,key=lambda d:(bool(d.get('hard')),-severity(d)))[:3] if flagged(d)]}
 
 
 def records(con):
@@ -90,7 +94,7 @@ def progress(con):
                  for r in con.execute('SELECT answer,evidence FROM position_judgments WHERE answer IS NOT NULL')]
     # Familiar positions stay as practice, not first-exposure evidence.
     fresh = [j for j in judgments if not j['familiar']]
-    return {'groups':groups, 'judgments':{'total':len(judgments),'fresh':len(fresh),
+    return {'groups':groups, 'pace':habits.pace(all_records), 'returned':habits.returned(all_records), 'judgments':{'total':len(judgments),'fresh':len(fresh),
         'matched':sum(j['assessment']==category(j['evidence']) for j in fresh),
         'fearedLost':sum(j['fearedLost'] for j in fresh),
         'falseAlarms':sum(j['fearedLost'] and value(j['evidence'])>=-100 for j in fresh)}}

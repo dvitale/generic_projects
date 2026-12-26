@@ -1,0 +1,31 @@
+import {test,expect} from '@playwright/test'
+
+test('An error played at once and given back by Maia shows in Review and in Progress',async({page,request})=>{
+  // 3. Qa6 leaves the queen to the bishop in two seconds; Maia does not take it.
+  const pgn='[White "Player"]\n[Black "Maia 600"]\n\n1. d4 {[%emt 0:00:04]} e6 2. Qd3 {[%emt 0:00:06]} b6 3. Qa6 {[%emt 0:00:02]} Nf6 4. Qd3 {[%emt 0:00:09]} Bb7 *'
+  const game=await(await request.post('/api/import',{data:{pgn}})).json()
+  const job=await(await request.post(`/api/games/${game.id}/analysis`)).json()
+  await expect.poll(async()=>(await(await request.get('/api/jobs/'+job.jobId)).json()).status,{timeout:60000}).toBe('complete')
+  const summary=await(await request.get(`/api/games/${game.id}/decision-quality`)).json()
+  expect(summary.givenBack).toEqual({errors:1,returned:1})
+  expect(summary.flagged.find((m:{san:string})=>m.san==='Qa6')).toMatchObject({kind:'error',seconds:2,quick:true})
+  await page.addInitScript(id=>localStorage.setItem('chess-coach-game',id),game.id)
+  await page.goto('/')
+  const quality=page.getByRole('region',{name:'Qualità delle decisioni'})
+  await expect(quality).toContainText('Di getto: 1 fra errori alla tua portata e matti mancati giocato in meno di 3 secondi.')
+  await expect(quality).toContainText('Al tuo errore alla portata l’avversario ha risposto con un errore suo: il risultato non lo mostra.')
+  await expect(quality.getByRole('button',{name:/^Rivedi Qa6/})).toContainText('di getto, in 2 s')
+  await quality.getByRole('button',{name:/Mostra le mosse/}).click()
+  await expect(quality.getByRole('region',{name:'Mosse da rivedere'}).locator('button[data-ply="4"]')).toContainText('di getto, in 2 s · Rivedi →')
+  await quality.screenshot({path:'test-results/habits-review.png'})
+  await page.getByRole('button',{name:'Progressi',exact:true}).click()
+  const pace=page.getByRole('region',{name:'Errori giocati di getto'})
+  await expect(pace).toContainText(/\d+ su \d+ fra errori alla tua portata e matti mancati giocati in meno di 3 secondi/)
+  await expect(pace.getByRole('row',{name:/Meno di 3 s/})).toBeVisible()
+  const returned=page.getByRole('region',{name:'Errori restituiti da Maia'})
+  await expect(returned).toContainText(/A \d+ su \d+ tuoi errori alla portata Maia ha risposto con un errore suo/)
+  await expect(returned.getByRole('row',{name:/Maia 600/})).toBeVisible()
+  await pace.screenshot({path:'test-results/habits-pace.png'});await returned.screenshot({path:'test-results/habits-returned.png'})
+  await page.setViewportSize({width:390,height:844})
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+})
