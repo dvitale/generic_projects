@@ -10,6 +10,7 @@ import {evaluationSeries,evaluationText,type EvaluationPoint} from './evaluation
 import {gameAccuracy,winPercent} from './accuracy'
 import {classifyMove,MoveClassIcon,moveClassInfo,type MoveClass} from './moveClass'
 import type {Decision,Game} from './types'
+import MistakeExplanation from './MistakeExplanation'
 import OpeningStatus,{openingStatus} from './OpeningStatus'
 
 const kinds:MoveClass[]=['best','good','inaccuracy','hard','error','blunder','missedMate']
@@ -85,7 +86,7 @@ export default function DrillReview({game,onGame,onReview,onAgain,onNext}:{game:
           {feedback&&<p role="status"><strong>{feedback}</strong>{serious>0&&` Attento: ${serious} ${serious===1?'errore grave':'errori gravi'}.`}</p>}
           <ul className="drill-review-counts">{kinds.map(k=><li key={k}><MoveClassIcon kind={k}/> {moveClassInfo[k].label} <b>{count[k]}</b></li>)}</ul>
           <h3>Decisioni critiche</h3>
-          {moments.length?<ol className="drill-moments">{moments.map(d=>{const k=classifyMove(d);return <li key={d.ply}><button onClick={()=>{setPlaying(false);setPly(d.ply)}} aria-label={`Vai a ${move(d)} · ${moveClassInfo[k].label}`}><MoveClassIcon kind={k}/> <b>{move(d)}</b> · {moveClassInfo[k].label}{lost(d)}{d.best.san[0]&&d.best.pv[0]!==d.played?` · meglio ${d.best.san[0]}`:''}{d.ply===exitPly?' · prima mossa fuori teoria':''}</button></li>})}</ol>:<p className="muted">Nessuna imprecisione: ogni tua mossa ha perso meno di 0,80.</p>}
+          {moments.length?<ol className="drill-moments">{moments.map(d=>{const k=classifyMove(d);return <li key={d.ply}><button onClick={()=>{setPlaying(false);setPly(d.ply)}} aria-label={`Vai a ${move(d)} · ${moveClassInfo[k].label}`}><MoveClassIcon kind={k}/> <b>{move(d)}</b> · {moveClassInfo[k].label}{lost(d)}{d.best.san[0]&&d.best.pv[0]!==d.played?` · meglio ${d.best.san[0]}`:''}{d.ply===exitPly?' · prima mossa fuori teoria':''}</button>{!playing&&d.ply===ply&&d.insight?.explanation&&<div className={`explained-${k}`}><MistakeExplanation explanation={d.insight.explanation}/></div>}</li>})}</ol>:<p className="muted">Nessuna imprecisione: ogni tua mossa ha perso meno di 0,80.</p>}
         </>}
       </section>
       <div className="drill-review-side">

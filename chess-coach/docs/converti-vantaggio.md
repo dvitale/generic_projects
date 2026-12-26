@@ -23,6 +23,8 @@ Il livello di Maia è quello della partita e non c'è limite di mosse: le impost
 | `missed` | Patta, sconfitta o drill chiuso prima con **Termina e valuta** |
 | `active` | In corso: non conta come prova |
 
+Dopo **Termina e valuta**, un clic su una decisione critica mostra sotto [perché è un errore](spiegazione-errori.md), con la variante da scorrere. **Rivedi nel dettaglio** apre in Rivedi il tentativo, non la partita di partenza.
+
 ## API
 
 - `GET /api/conversions`: `items`, `total`, `converted`.

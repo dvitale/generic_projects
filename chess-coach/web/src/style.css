@@ -1033,7 +1033,7 @@ details.panel>summary{font-weight:650;font-size:var(--fs-lg)}
 .drill-review-counts li{display:flex;align-items:center;gap:6px}
 .drill-review-counts li b{margin-left:auto}
 .drill-moments{padding:0;list-style:none;display:grid;gap:6px}
-.drill-moments button{display:block;width:100%;text-align:left;font-size:var(--fs-sm);line-height:1.4}
+.drill-moments li>button{display:block;width:100%;text-align:left;font-size:var(--fs-sm);line-height:1.4}
 .drill-target{display:grid;gap:8px}
 @media (max-width:1100px){.drill-review-grid{grid-template-columns:1fr 1fr}.drill-review-side{grid-column:1/-1}}
 @media (max-width:680px){.drill-review-grid{grid-template-columns:1fr}}
