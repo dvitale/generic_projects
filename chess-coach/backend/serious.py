@@ -11,7 +11,7 @@ from fastapi import HTTPException
 from pydantic import BaseModel
 
 from . import explain, learning, pressure, prevention, safety
-from .engine import ERROR_CP, objective
+from .engine import ERROR_CP, board_outcome, objective
 
 # The quick levels of Play; a serious game starts from START until its results say otherwise.
 LADDER = [600, 800, 1100, 1400, 1700, 2000, 2300]
@@ -40,7 +40,7 @@ def running(row):
     board = chess.Board(row['initial_fen'])
     for uci in json.loads(row['moves']):
         board.push_uci(uci)
-    return not board.is_game_over(claim_draw=True)
+    return board_outcome(board) is None
 
 
 def refuse_help(row):

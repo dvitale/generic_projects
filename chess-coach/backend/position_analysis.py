@@ -8,7 +8,7 @@ import chess
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from .engine import evaluator, missed_mate, review_label, review_loss
+from .engine import evaluator, board_outcome, missed_mate, review_label, review_loss
 
 NODES = 15000  # per line of the MultiPV search
 COUNT = 3
@@ -25,7 +25,7 @@ def analyse(fen):
     side = 'w' if board.turn else 'b'
     if board.is_checkmate():
         return {'evaluation': {'cp': -100000, 'mate': 0, 'perspective': side}, 'terminal': 'checkmate', 'candidates': []}
-    if board.is_game_over(claim_draw=True):
+    if board_outcome(board):
         return {'evaluation': {'cp': 0, 'mate': None, 'perspective': side}, 'terminal': 'draw', 'candidates': []}
     lines = evaluator.candidates(board, nodes=NODES, count=COUNT)
     candidates = [{'uci': e['pv'][0], 'san': e['san'][0], 'cp': e['cp'], 'mate': e['mate'], 'pv': e['pv'], 'sanLine': e['san']}

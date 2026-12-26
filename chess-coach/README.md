@@ -241,6 +241,8 @@ Il tasto **Analizza con Lichess**, sotto la scacchiera in Gioca, Rivedi, Blunder
 
 ## Analisi automatica e origine degli esercizi
 
+La patta per ripetizione scatta solo quando la stessa posizione è davvero sulla scacchiera per la terza volta, quella delle 50 mosse solo quando sono state giocate: una mossa che *potrebbe* portarci non chiude la partita.
+
 Quando una mossa conclude una partita locale (matto o patta), Stockfish avvia automaticamente l'analisi dopo aver salvato la mossa. La schermata finale resta aperta e mostra l'avanzamento; l'analisi prosegue sul server anche chiudendo il browser. Riaprendo la partita si recupera il lavoro in corso, senza avviarne una seconda copia. Al termine, le posizioni adatte alimentano Puzzle e Blunder prevention. L'analisi può essere ricalcolata manualmente; le partite importate o interrotte restano analizzabili con il comando dedicato.
 
 In ogni Puzzle e posizione di Blunder prevention, il riquadro **Dalla tua partita** mostra titolo, data di archiviazione e numero/colore della mossa. **Rivedi questa mossa nella partita** apre la revisione esattamente prima della decisione originale. Il riferimento è disponibile anche per gli esercizi già salvati e segue l'eventuale copia conservata quando si annullano mosse di una partita analizzata.

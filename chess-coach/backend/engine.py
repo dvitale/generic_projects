@@ -191,6 +191,17 @@ SHORT_MATE = 2
 INACCURACY_CP, ERROR_CP = 80, 180
 
 
+def board_outcome(board):
+    """The outcome on the board, a draw by repetition or by the fifty moves only once it is there; else None.
+    python-chess's claim_draw=True also ends a game when some legal move, not played, would reach the draw:
+    it took a mate in one from the player (game #315)."""
+    if found := board.outcome():
+        return found
+    if board.is_repetition(3):
+        return chess.Outcome(chess.Termination.THREEFOLD_REPETITION, None)
+    return chess.Outcome(chess.Termination.FIFTY_MOVES, None) if board.is_fifty_moves() else None
+
+
 def objective(e, white):
     """A score given from the player's side (white: the player has White), shown on the one scale used everywhere:
     positive means White is better, negative Black. What one side gains the other loses."""

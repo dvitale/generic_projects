@@ -18,7 +18,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from . import learning, mistakes, training_schedule, tutor
-from .engine import evaluator, flagged, objective, review_label, review_loss, severity
+from .engine import evaluator, board_outcome, flagged, objective, review_label, review_loss, severity
 
 # Ratings of a self-assessed flashcard, SM-2 style: transparent and predictable intervals.
 RATINGS = ('again', 'hard', 'good', 'easy')
@@ -759,7 +759,7 @@ def install(app, database, find_game, now, lock):
     @app.post('/api/study/ask')
     def ask(body: AskInput):
         board = board_or_422(body.fen)
-        if board.is_game_over(claim_draw=True):
+        if board_outcome(board):
             raise HTTPException(422, 'La partita è già conclusa in questa posizione.')
         moves = parse_moves(board, body.question)
         facts = {'fen': board.fen(), 'turn': 'w' if board.turn else 'b', 'moves': []}

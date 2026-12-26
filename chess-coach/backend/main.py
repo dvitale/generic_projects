@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, FiniteFloat
 
-from .engine import ERROR_CP, OUTCOME_CAP_CP, ROOT, SHORT_MATE, critical, evaluator, flagged, load_analysis, missed_mate, rescore, severity
+from .engine import ERROR_CP, OUTCOME_CAP_CP, ROOT, SHORT_MATE, critical, evaluator, board_outcome, flagged, load_analysis, missed_mate, rescore, severity
 from .drills import CATALOG, materialize, decisions_played
 from . import tutor, final_review
 from . import prevention
@@ -341,7 +341,7 @@ def game_result(row, board, stored_headers=None):
         return '0-1' if row['player_color'] == 'w' else '1-0'
     if row['termination'] == ENGINE_RESIGN:
         return '1-0' if row['player_color'] == 'w' else '0-1'
-    outcome = board.outcome(claim_draw=True)
+    outcome = board_outcome(board)
     if outcome:
         return outcome.result()
     headers = json.loads(row['pgn_headers']) if stored_headers is None else stored_headers
@@ -402,7 +402,7 @@ def game_view(row):
     moves = json.loads(row['moves'])
     board = reconstruct(row['initial_fen'], moves)
     pgn = game_pgn(row)
-    outcome = board.outcome(claim_draw=True)
+    outcome = board_outcome(board)
     with jobs_lock:
         analysis_job = next((key for key, job in reversed(list(jobs.items()))
                              if job['gameId'] == row['id'] and job.get('version') == len(moves)
@@ -447,7 +447,7 @@ def health():
 @app.post("/api/games")
 def new_game(body: NewGame):
     board = reconstruct(body.fen, [])
-    if board.is_game_over(claim_draw=True):
+    if board_outcome(board):
         raise HTTPException(422, 'La posizione è già conclusa: scegline una precedente')
     if body.moves and body.opponent != 'stockfish':
         raise HTTPException(422, 'Le mosse iniziali sono previste solo per la confutazione con Stockfish')
@@ -459,7 +459,7 @@ def new_game(body: NewGame):
         if move not in board.legal_moves:
             raise HTTPException(422, 'Mossa non legale')
         board.push(move)
-    if board.is_game_over(claim_draw=True):
+    if board_outcome(board):
         raise HTTPException(422, 'La mossa conclude già la partita: non c’è nulla da confutare')
     if body.serious and (body.opponent != 'maia' or body.engine != opponents.MAIA or body.fen != chess.STARTING_FEN):
         raise HTTPException(422, 'La partita seria si gioca contro Maia dalla posizione iniziale')
@@ -568,7 +568,7 @@ def make_move(game_id: str, body: MoveInput):
         session = con.execute("SELECT * FROM drill_sessions WHERE game_id=?", (game_id,)).fetchone()
         if session and drill_done(session, decisions_played(row["initial_fen"], moves, session["start_ply"], row["player_color"])):
             raise HTTPException(409, "Drill completato: apri la revisione")
-        if row['termination'] or board.is_game_over(claim_draw=True) or len(moves) >= 600:
+        if row['termination'] or board_outcome(board) or len(moves) >= 600:
             raise HTTPException(409, "Partita conclusa")
         player_turn = board.turn == (row["player_color"] == "w")
         if player_turn != (body.actor == "human"):
@@ -585,7 +585,7 @@ def make_move(game_id: str, body: MoveInput):
         snapshot = dict(find_game(con, game_id))
     # Commit the final move before the worker reads it; analysis survives closing the browser.
     board.push(move)
-    if board.is_game_over(claim_draw=True) and snapshot['source'] != 'stockfish':
+    if board_outcome(board) and snapshot['source'] != 'stockfish':
         queue_analysis(snapshot, automatic=True)
     elif session and drill_done(session, decisions_played(snapshot["initial_fen"], moves, session["start_ply"], snapshot["player_color"])):
         # As on Maia Chess, the drill review is ready when the target is reached: Stockfish starts at once.
@@ -604,7 +604,7 @@ def engine_move(game_id: str, body: UndoInput):
         if len(moves) != body.version or row['revision'] != body.revision:
             raise HTTPException(409, 'La posizione è cambiata: ricarica la partita')
         board = reconstruct(row['initial_fen'], moves)
-        if board.is_game_over(claim_draw=True) or len(moves) >= 600:
+        if board_outcome(board) or len(moves) >= 600:
             raise HTTPException(409, 'Partita conclusa')
         if board.turn == (row['player_color'] == 'w'):
             raise HTTPException(409, 'Tocca a te')
@@ -665,7 +665,7 @@ def bot_resigns(row, moves, sources=('maia',)):
         if len(moves) - 2 * back < 0:
             return False
         board = reconstruct(row['initial_fen'], moves[:len(moves) - 2 * back])
-        if board.turn == (row['player_color'] == 'w') or board.is_game_over(claim_draw=True):
+        if board.turn == (row['player_color'] == 'w') or board_outcome(board):
             return False
         e = evaluator.evaluate(board, nodes=RESIGN_NODES)
         # Checked from the latest position back: a single position that is not lost keeps the game going.
@@ -726,7 +726,7 @@ def policy_move(game_id: str, body: UndoInput):
         if len(moves) != body.version or row['revision'] != body.revision:
             raise HTTPException(409, 'La posizione è cambiata: ricarica la partita')
         board = reconstruct(row['initial_fen'], moves)
-        if board.is_game_over(claim_draw=True) or len(moves) >= 600:
+        if board_outcome(board) or len(moves) >= 600:
             raise HTTPException(409, 'Partita conclusa')
         if board.turn == (row['player_color'] == 'w'):
             raise HTTPException(409, 'Tocca a te')
@@ -753,7 +753,7 @@ def policy_move(game_id: str, body: UndoInput):
                     (json.dumps(moves + [move]), json.dumps(times), json.dumps(aligned(row['move_choices'], len(moves)) + [choice]), game_id))
         snapshot = dict(find_game(con, game_id))
     board.push(chess.Move.from_uci(move))
-    if board.is_game_over(claim_draw=True):
+    if board_outcome(board):
         queue_analysis(snapshot, automatic=True)
     return get_game(game_id)
 
@@ -773,7 +773,7 @@ def maia_move(game_id: str, body: BotMoveInput):
         session = con.execute('SELECT * FROM drill_sessions WHERE game_id=?', (game_id,)).fetchone()
         if session and drill_done(session, decisions_played(row['initial_fen'], moves, session['start_ply'], row['player_color'])):
             raise HTTPException(409, 'Drill completato: apri la revisione')
-        if board.is_game_over(claim_draw=True) or len(moves) >= 600:
+        if board_outcome(board) or len(moves) >= 600:
             raise HTTPException(409, 'Partita conclusa')
         if board.turn == (row['player_color'] == 'w'):
             raise HTTPException(409, 'Tocca a te')
@@ -810,7 +810,7 @@ def maia_move(game_id: str, body: BotMoveInput):
                     (json.dumps(moves + [move]), json.dumps(times), json.dumps(aligned(row['move_choices'], len(moves)) + [choice]), game_id))
         snapshot = dict(find_game(con, game_id))
     board.push(chess.Move.from_uci(move))
-    if board.is_game_over(claim_draw=True):
+    if board_outcome(board):
         queue_analysis(snapshot, automatic=True)
     return get_game(game_id)
 
@@ -822,7 +822,7 @@ def resign_game(game_id: str, body: UndoInput):
         row = find_game(con, game_id)
         moves = json.loads(row['moves'])
         board = reconstruct(row['initial_fen'], moves)
-        if row['source'] not in {'maia', 'stockfish'} or row['termination'] or board.is_game_over(claim_draw=True):
+        if row['source'] not in {'maia', 'stockfish'} or row['termination'] or board_outcome(board):
             raise HTTPException(409, 'Questa partita non può essere abbandonata: è già conclusa o disponibile solo in revisione')
         # A Maia reply may have committed while the player confirmed resignation.
         bot_reply = len(moves) == body.version + 1 and reconstruct(row['initial_fen'], moves[:body.version]).turn != (row['player_color'] == 'w')
@@ -841,7 +841,7 @@ def change_level(game_id: str, body: LevelInput):
     with database() as con:
         con.execute('BEGIN IMMEDIATE')
         row = find_game(con, game_id)
-        if row['source'] != 'maia' or row['termination'] or reconstruct(row['initial_fen'], json.loads(row['moves'])).is_game_over(claim_draw=True):
+        if row['source'] != 'maia' or row['termination'] or board_outcome(reconstruct(row['initial_fen'], json.loads(row['moves']))):
             raise HTTPException(409, 'Il livello si cambia solo durante una partita in corso contro Maia o lo Sperimentale')
         if row['revision'] != body.revision:
             raise HTTPException(409, 'La partita è cambiata: ricaricala prima di cambiare livello')
@@ -911,7 +911,7 @@ def suggestion_position(con, game_id, body):
     if len(moves) != body.version or row['revision'] != body.revision:
         raise HTTPException(409, 'La posizione è cambiata: ricarica la partita')
     board = reconstruct(row['initial_fen'], moves)
-    if board.is_game_over(claim_draw=True) or board.turn != (row['player_color'] == 'w'):
+    if board_outcome(board) or board.turn != (row['player_color'] == 'w'):
         raise HTTPException(409, 'Il suggerimento è disponibile quando tocca a te')
     return row, board
 

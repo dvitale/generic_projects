@@ -9,7 +9,7 @@ from functools import lru_cache
 import chess
 
 from . import explain
-from .engine import evaluator, missed_mate, objective, review_label, review_loss
+from .engine import evaluator, board_outcome, missed_mate, objective, review_label, review_loss
 
 NODES = 30000  # the evaluation bar's quick search
 BLUNDER_CP = 300  # "??" in Rivedi (web/src/moveClass.tsx)
@@ -22,7 +22,7 @@ def quick(fen):
     side = 'w' if board.turn else 'b'
     if board.is_checkmate():
         return {'cp': -100000, 'mate': 0, 'pv': [], 'san': [], 'depth': 0, 'nodes': 0, 'perspective': side}
-    if board.is_game_over(claim_draw=True):
+    if board_outcome(board):
         return {'cp': 0, 'mate': None, 'pv': [], 'san': [], 'depth': 0, 'nodes': 0, 'perspective': side}
     return evaluator.evaluate(board, nodes=NODES)
 
